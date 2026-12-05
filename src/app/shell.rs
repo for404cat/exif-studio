@@ -1,0 +1,634 @@
+use eframe::egui::{
+    self, Align, Align2, Button, Color32, FontId, Frame, Id, Layout, Margin, Rect, RichText,
+    ScrollArea, Sense, Stroke, Ui, Vec2,
+};
+
+use crate::model::format_bytes;
+use crate::settings::ThemeMode;
+use crate::widgets;
+
+use super::ExifStudioApp;
+use super::helpers::{HoverTipExt, folder_title};
+use super::tab::{FolderTab, ViewTab};
+
+impl ExifStudioApp {
+    pub(super) fn show_top_bar(&mut self, root: &mut Ui) {
+        let p = widgets::palette_for(self.settings.theme);
+        let active_view = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .map(|tab| tab.view);
+        let mut open_folder = false;
+        let mut open_settings = false;
+        let mut toggle_theme = false;
+        let mut next_view = None;
+
+        egui::Panel::top("app-top-bar")
+            .exact_size(52.0)
+            .frame(
+                Frame::new()
+                    .fill(p.acrylic_topbar)
+                    .stroke(Stroke::new(0.0, Color32::TRANSPARENT))
+                    .inner_margin(Margin::symmetric(16, 7)),
+            )
+            .show(root, |ui| {
+                // 底部 1px 细分割线
+                let bar_rect = ui.max_rect();
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(bar_rect.left() - 16.0, bar_rect.bottom() + 7.0),
+                        egui::pos2(bar_rect.right() + 16.0, bar_rect.bottom() + 7.0),
+                    ],
+                    Stroke::new(1.0, p.border),
+                );
+
+                ui.horizontal_centered(|ui| {
+                    // 双瞳几何光圈 Logo（冰蓝外环 + 暖珀中心）
+                    let (logo_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(28.0, 28.0), Sense::hover());
+                    ui.painter().rect_filled(logo_rect, 8, p.surface_soft);
+                    ui.painter().rect_stroke(
+                        logo_rect,
+                        8,
+                        Stroke::new(1.0, p.border_strong),
+                        egui::StrokeKind::Inside,
+                    );
+                    let c = logo_rect.center();
+                    ui.painter().circle_stroke(c, 8.2, Stroke::new(1.8, p.ice));
+                    ui.painter().circle_filled(c, 3.3, p.amber);
+
+                    ui.add_space(5.0);
+                    ui.label(
+                        RichText::new("Exif Studio")
+                            .size(16.0)
+                            .strong()
+                            .color(p.text),
+                    );
+                    if ui.available_width() > 650.0 {
+                        ui.label(
+                            RichText::new("白露 · 本地影像元数据工作台")
+                                .size(11.0)
+                                .color(p.coffee),
+                        );
+                    }
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 7.0;
+                        let open_btn = ui
+                            .add(
+                                Button::new(
+                                    RichText::new("+ 打开文件夹")
+                                        .size(12.5)
+                                        .strong()
+                                        .color(p.on_accent),
+                                )
+                                .fill(p.ice)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(8)
+                                .min_size(Vec2::new(0.0, 30.0)),
+                            )
+                            .hover_tip("打开一个或多个文件夹 (Ctrl+O)");
+                        if open_btn.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        if open_btn.clicked() {
+                            open_folder = true;
+                        }
+                        if top_bar_action_button(ui, "设置", self.show_settings).clicked() {
+                            open_settings = true;
+                        }
+                        if theme_toggle_button(ui, self.settings.theme)
+                            .hover_tip("切换浅色「晨露」/ 深色「夜露」主题")
+                            .clicked()
+                        {
+                            toggle_theme = true;
+                        }
+                        ui.add_space(3.0);
+                        if let Some(view) = active_view
+                            && let Some(next) = view_switch(ui, view)
+                        {
+                            next_view = Some(next);
+                        }
+                    });
+                });
+            });
+
+        if toggle_theme {
+            self.settings.theme = self.settings.theme.toggle();
+            self.settings_draft.theme = self.settings.theme;
+            self.settings.save();
+            widgets::apply_theme(root.ctx(), self.settings.theme);
+            root.ctx().request_repaint();
+        }
+        if open_folder {
+            self.choose_folder(root.ctx());
+        }
+        if open_settings {
+            self.open_settings();
+        }
+        if let (Some(index), Some(view)) = (self.active, next_view)
+            && let Some(tab) = self.tabs.get_mut(index)
+            && tab.view != view
+        {
+            tab.view = view;
+            tab.bump_transition();
+            if view == ViewTab::Stats {
+                tab.stats_dirty = true;
+            } else if view == ViewTab::Duplicates {
+                tab.duplicates_page = 0;
+                tab.vision_start_at = root.ctx().input(|input| input.time) + 0.12;
+            }
+        }
+    }
+
+    pub(super) fn show_tab_strip(&mut self, root: &mut Ui) {
+        let p = widgets::palette_for(self.settings.theme);
+        let mut activate = None;
+        let mut close = None;
+        let mut new_folder = false;
+        egui::Panel::top("folder-tab-strip")
+            .exact_size(38.0)
+            .frame(
+                Frame::new()
+                    .fill(widgets::color_soft(
+                        p.surface_solid,
+                        if p.dark { 200 } else { 208 },
+                    ))
+                    .inner_margin(Margin::symmetric(16, 4)),
+            )
+            .show(root, |ui| {
+                ScrollArea::horizontal()
+                    .id_salt("folder-tabs")
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            for (index, tab) in self.tabs.iter().enumerate() {
+                                let active = self.active == Some(index);
+                                let (select, closes) = tab_chip(ui, tab, active);
+                                if select {
+                                    activate = Some(index);
+                                }
+                                if closes {
+                                    close = Some(index);
+                                }
+                            }
+                            let add_btn = ui
+                                .add(
+                                    Button::new(RichText::new("+").size(15.5).color(p.muted))
+                                        .frame(false)
+                                        .min_size(Vec2::new(26.0, 26.0)),
+                                )
+                                .hover_tip("打开另一个文件夹");
+                            if add_btn.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                            if add_btn.clicked() {
+                                new_folder = true;
+                            }
+                            if self.tabs.is_empty() {
+                                ui.label(
+                                    RichText::new("每个文件夹独立标签页 · 可直接拖入文件夹或图片")
+                                        .size(11.0)
+                                        .color(p.coffee),
+                                );
+                            }
+                        });
+                    });
+            });
+
+        if let Some(index) = close {
+            self.request_close_tab(index);
+        } else if let Some(index) = activate {
+            self.activate_tab(index);
+        }
+        if new_folder {
+            self.choose_folder(root.ctx());
+        }
+    }
+
+    pub(super) fn show_status_bar(&mut self, root: &mut Ui) {
+        let p = widgets::palette_for(self.settings.theme);
+        let left;
+        let mut right_parts: Vec<String> = Vec::new();
+        let mut scanning = false;
+        if let Some(tab) = self.active.and_then(|index| self.tabs.get(index)) {
+            if tab.scanning {
+                scanning = true;
+                left = if tab.scan_queued {
+                    "排队等待扫描…".to_string()
+                } else if tab.scan_total == 0 {
+                    format!("正在发现文件… 已找到 {} 个", tab.scan_discovered)
+                } else {
+                    format!("正在扫描 {} / {}", tab.scan_done, tab.scan_total)
+                };
+            } else {
+                let images = tab.image_count;
+                let videos = tab.entries.len().saturating_sub(images);
+                let sel_note = if tab.selected_set.len() >= 2 {
+                    format!("  ·  已选 {} 项", tab.selected_set.len())
+                } else {
+                    String::new()
+                };
+                left = format!(
+                    "{} 个文件（图 {images} / 视 {videos}） ·  {}{sel_note}",
+                    tab.entries.len(),
+                    format_bytes(tab.total_bytes),
+                );
+            }
+            if tab.view == ViewTab::Browse && tab.selected_set.len() <= 1 {
+                if let Some(entry) = tab.selected_entry() {
+                    right_parts.push(widgets::truncate(&entry.name, 46));
+                }
+                right_parts.push("Space 大图 · Ctrl/Shift 多选".to_string());
+            } else if tab.view == ViewTab::Duplicates && tab.duplicate_compare.is_some() {
+                right_parts.push("←/→ 切换候选图 · [/] 切组 · 滚轮同步缩放 · Esc 返回".to_string());
+            }
+        } else {
+            left = "就绪 · 打开文件夹或拖入媒体文件开始".to_string();
+        }
+
+        if let Some(server) = &self.api_server {
+            right_parts.push(format!("API 127.0.0.1:{}", server.port));
+        } else if self.api_error.is_some() {
+            right_parts.push("API 未启动".to_string());
+        }
+        let right = right_parts.join("   ·   ");
+
+        egui::Panel::bottom("app-status-bar")
+            .exact_size(27.0)
+            .frame(
+                Frame::new()
+                    .fill(p.acrylic_topbar)
+                    .stroke(Stroke::new(0.0, Color32::TRANSPARENT))
+                    .inner_margin(Margin::symmetric(16, 4)),
+            )
+            .show(root, |ui| {
+                ui.horizontal_centered(|ui| {
+                    if scanning {
+                        ui.spinner();
+                    }
+                    ui.label(RichText::new(left).size(11.0).color(p.muted));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if !right.is_empty() {
+                            ui.label(RichText::new(right).size(10.5).color(p.coffee));
+                        }
+                    });
+                });
+            });
+    }
+
+    pub(super) fn show_welcome(&mut self, ui: &mut Ui) {
+        let p = widgets::palette(ui);
+        let mut open_folder = false;
+        let height = ui.available_height();
+        ui.add_space((height * 0.12).min(90.0));
+        ui.vertical_centered(|ui| {
+            // 居中克制磨砂亚克力欢迎卡片
+            let card_w = (ui.available_width() * 0.62).clamp(420.0, 620.0);
+            ui.allocate_ui(Vec2::new(card_w, 340.0), |ui| {
+                widgets::card(ui, |ui| {
+                    ui.add_space(16.0);
+                    ui.vertical_centered(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(72.0), Sense::hover());
+                        let center = rect.center();
+                        ui.painter().circle_filled(
+                            center,
+                            34.0,
+                            widgets::color_soft(p.ice, if p.dark { 22 } else { 18 }),
+                        );
+                        ui.painter()
+                            .circle_stroke(center, 28.0, Stroke::new(1.8, p.ice));
+                        ui.painter()
+                            .circle_stroke(center, 16.0, Stroke::new(1.2, p.border_strong));
+                        ui.painter().circle_filled(center, 6.5, p.amber);
+
+                        ui.add_space(16.0);
+                        ui.label(
+                            RichText::new("白露未晞 · 每一张照片都有据可查")
+                                .size(22.0)
+                                .strong()
+                                .color(p.text),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(
+                                "不建库、不上传、直读本地与 SMB — 元数据批量治理、多维感知查重、清单核验",
+                            )
+                            .size(12.5)
+                            .color(p.muted),
+                        );
+                        ui.add_space(22.0);
+                        if ui
+                            .add(
+                                Button::new(
+                                    RichText::new("打开照片 / 视频文件夹")
+                                        .size(14.0)
+                                        .strong()
+                                        .color(p.on_accent),
+                                )
+                                .fill(p.ice)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(10)
+                                .min_size(Vec2::new(208.0, 40.0)),
+                            )
+                            .clicked()
+                        {
+                            open_folder = true;
+                        }
+                        ui.add_space(12.0);
+                        ui.label(
+                            RichText::new("快捷键 Ctrl+O 打开 · 直接将文件夹或照片拖入窗口")
+                                .size(11.0)
+                                .color(p.coffee),
+                        );
+                        ui.add_space(18.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                            for tag in ["EXIF 批量读写", "SHA-256 + DCT 查重", "高清同步对比", "隐私脱敏"] {
+                                widgets::pill(ui, tag, p.coffee);
+                            }
+                        });
+                    });
+                    ui.add_space(12.0);
+                });
+            });
+        });
+        if open_folder {
+            self.choose_folder(ui.ctx());
+        }
+    }
+}
+
+fn view_switch(ui: &mut Ui, current: ViewTab) -> Option<ViewTab> {
+    let p = widgets::palette(ui);
+    const ITEMS: [(&str, ViewTab); 3] = [
+        ("浏览", ViewTab::Browse),
+        ("统计", ViewTab::Stats),
+        ("查重", ViewTab::Duplicates),
+    ];
+    let segment = 64.0;
+    let height = 30.0;
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(segment * ITEMS.len() as f32 + 6.0, height),
+        Sense::hover(),
+    );
+    let mut responses = Vec::with_capacity(ITEMS.len());
+    for (index, (label, _)) in ITEMS.iter().enumerate() {
+        let segment_rect = Rect::from_min_size(
+            egui::Pos2::new(rect.left() + 3.0 + index as f32 * segment, rect.top() + 3.0),
+            Vec2::new(segment, height - 6.0),
+        );
+        let response = ui.interact(
+            segment_rect,
+            Id::unique(("view-segment", index)),
+            Sense::click(),
+        );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *label));
+        responses.push(response);
+    }
+    let selected = ITEMS
+        .iter()
+        .position(|(_, view)| *view == current)
+        .unwrap_or(0);
+    let animated =
+        ui.ctx()
+            .animate_value_with_time(Id::unique("view-switch-pill"), selected as f32, 0.18);
+
+    ui.painter().rect_filled(rect, 8, p.surface_soft);
+    ui.painter().rect_stroke(
+        rect,
+        8,
+        Stroke::new(1.0, p.border),
+        egui::StrokeKind::Inside,
+    );
+    let pill = Rect::from_min_size(
+        egui::Pos2::new(rect.left() + 3.0 + animated * segment, rect.top() + 3.0),
+        Vec2::new(segment, height - 6.0),
+    );
+    ui.painter().rect_filled(pill, 6, p.surface_solid);
+    ui.painter().rect_stroke(
+        pill,
+        6,
+        Stroke::new(
+            1.0,
+            widgets::color_soft(p.ice, if p.dark { 130 } else { 110 }),
+        ),
+        egui::StrokeKind::Inside,
+    );
+
+    let hovered = responses.iter().position(|response| response.hovered());
+    for (index, (label, _)) in ITEMS.iter().enumerate() {
+        let center = egui::Pos2::new(
+            rect.left() + 3.0 + index as f32 * segment + segment / 2.0,
+            rect.center().y,
+        );
+        ui.painter().text(
+            center,
+            Align2::CENTER_CENTER,
+            *label,
+            FontId::proportional(12.5),
+            if index == selected {
+                p.ice
+            } else if hovered == Some(index) {
+                p.text
+            } else {
+                p.muted
+            },
+        );
+    }
+    if hovered.is_some() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    for (index, response) in responses.iter().enumerate() {
+        if response.clicked() {
+            let next = ITEMS[index].1;
+            if next != current {
+                return Some(next);
+            }
+        }
+    }
+    None
+}
+
+/// 顶栏设置等标准按钮：严格 30px 高度、8px 圆角，与分段器和主题切换齐平。
+fn top_bar_action_button(ui: &mut Ui, label: &str, active: bool) -> egui::Response {
+    let p = widgets::palette(ui);
+    let resp = ui.add(
+        Button::new(
+            RichText::new(label)
+                .size(12.0)
+                .color(if active { p.ice } else { p.text }),
+        )
+        .fill(if active {
+            widgets::color_soft(p.ice, if p.dark { 26 } else { 18 })
+        } else {
+            p.surface_soft
+        })
+        .stroke(Stroke::new(
+            1.0,
+            if active {
+                widgets::color_soft(p.ice, if p.dark { 125 } else { 105 })
+            } else {
+                p.border
+            },
+        ))
+        .corner_radius(8)
+        .min_size(Vec2::new(54.0, 30.0)),
+    );
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+/// 自绘矢量太阳/新月图标的主题切换按钮（30px 固定高度，杜绝字体缺字豆腐块）。
+fn theme_toggle_button(ui: &mut Ui, mode: ThemeMode) -> egui::Response {
+    let p = widgets::palette(ui);
+    let label = match mode {
+        ThemeMode::Light => "晨露",
+        ThemeMode::Dark => "夜露",
+    };
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(72.0, 30.0), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let fill = if resp.hovered() {
+            p.surface_hover
+        } else {
+            p.surface_soft
+        };
+        let border = if resp.hovered() {
+            p.border_strong
+        } else {
+            p.border
+        };
+        ui.painter().rect_filled(rect, 8, fill);
+        ui.painter()
+            .rect_stroke(rect, 8, Stroke::new(1.0, border), egui::StrokeKind::Inside);
+        let icon_center = egui::pos2(rect.left() + 18.0, rect.center().y);
+        widgets::paint_theme_icon(ui.painter(), icon_center, mode, p.amber);
+        ui.painter().text(
+            egui::pos2(rect.left() + 31.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(12.0),
+            p.text,
+        );
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+fn tab_chip(ui: &mut Ui, tab: &FolderTab, active: bool) -> (bool, bool) {
+    let p = widgets::palette(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(182.0, 28.0), Sense::click());
+    let close_rect = Rect::from_center_size(
+        rect.right_center() - Vec2::new(14.0, 0.0),
+        Vec2::new(20.0, 22.0),
+    );
+    let hover_pos = response.hover_pos();
+    let close_hovered = hover_pos.is_some_and(|pos| close_rect.contains(pos));
+    let dirty = tab.edit_is_dirty();
+    let mut select = false;
+    let mut close = false;
+
+    if ui.is_rect_visible(rect) {
+        let fill = if active {
+            p.acrylic_surface
+        } else if response.hovered() {
+            p.surface_soft
+        } else {
+            Color32::TRANSPARENT
+        };
+        ui.painter().rect_filled(rect, 8, fill);
+        if active || response.hovered() {
+            ui.painter().rect_stroke(
+                rect,
+                8,
+                Stroke::new(
+                    1.0,
+                    if active {
+                        widgets::color_soft(p.ice, if p.dark { 115 } else { 95 })
+                    } else {
+                        p.border
+                    },
+                ),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if active {
+            ui.painter().rect_filled(
+                Rect::from_min_size(
+                    rect.left_bottom() + Vec2::new(14.0, -2.4),
+                    Vec2::new(rect.width() - 28.0, 2.0),
+                ),
+                2,
+                p.ice,
+            );
+        }
+
+        let mut title_x = rect.left() + 10.0;
+        if dirty {
+            ui.painter()
+                .circle_filled(rect.left_center() + Vec2::new(10.0, 0.0), 3.0, p.amber);
+            title_x += 10.0;
+        } else if tab.scanning {
+            ui.painter().circle_stroke(
+                rect.left_center() + Vec2::new(10.0, 0.0),
+                3.0,
+                Stroke::new(1.4, if tab.scan_queued { p.muted } else { p.teal }),
+            );
+            title_x += 10.0;
+        }
+
+        let text_clip = Rect::from_min_max(
+            egui::Pos2::new(title_x, rect.top()),
+            egui::Pos2::new(close_rect.left() - 4.0, rect.bottom()),
+        );
+        ui.painter().with_clip_rect(text_clip).text(
+            egui::Pos2::new(title_x, rect.center().y),
+            Align2::LEFT_CENTER,
+            folder_title(&tab.folder),
+            FontId::proportional(12.0),
+            if active { p.text } else { p.muted },
+        );
+        ui.painter().text(
+            close_rect.center(),
+            Align2::CENTER_CENTER,
+            "×",
+            FontId::proportional(13.5),
+            if close_hovered {
+                p.red
+            } else if active {
+                p.muted
+            } else {
+                p.coffee
+            },
+        );
+    }
+
+    if response.middle_clicked() {
+        close = true;
+    } else if response.clicked()
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        if close_rect.contains(pos) {
+            close = true;
+        } else {
+            select = true;
+        }
+    }
+
+    let status = if dirty {
+        " · 有未保存修改"
+    } else if tab.scanning {
+        " · 正在扫描"
+    } else {
+        ""
+    };
+    let _ = response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .hover_tip(format!("{}{}", tab.folder.display(), status));
+    (select && !close, close)
+}

@@ -364,41 +364,13 @@ fn dhash_of(gray: &GrayImage) -> u64 {
 }
 
 fn phash_of(gray: &GrayImage) -> u64 {
-    let mut cosine = [[0f64; 8]; 32];
-    for (x, row) in cosine.iter_mut().enumerate() {
-        for (u, value) in row.iter_mut().enumerate() {
-            *value = (((2 * x + 1) as f64 * u as f64 * std::f64::consts::PI) / 64.0).cos();
+    let mut luma32 = [0.0f32; 32 * 32];
+    for y in 0..32u32 {
+        for x in 0..32u32 {
+            luma32[(y * 32 + x) as usize] = gray.get_pixel(x, y)[0] as f32;
         }
     }
-    let mut coefficients = Vec::with_capacity(63);
-    for v in 0..8usize {
-        for u in 0..8usize {
-            if u == 0 && v == 0 {
-                continue;
-            }
-            let mut sum = 0f64;
-            for y in 0..32usize {
-                for x in 0..32usize {
-                    sum +=
-                        gray.get_pixel(x as u32, y as u32)[0] as f64 * cosine[x][u] * cosine[y][v];
-                }
-            }
-            coefficients.push(sum);
-        }
-    }
-    let mut sorted = coefficients.clone();
-    sorted.sort_by(f64::total_cmp);
-    let median = sorted[sorted.len() / 2];
-    coefficients
-        .iter()
-        .enumerate()
-        .fold(0u64, |hash, (index, value)| {
-            if *value > median {
-                hash | (1u64 << index)
-            } else {
-                hash
-            }
-        })
+    crate::vision::phash_32x32(&luma32)
 }
 
 fn average_rgb(view: &RgbaImage) -> [u8; 3] {

@@ -4,37 +4,54 @@
 
 [项目主页](https://for404cat.github.io/exif-studio/) · [GitHub](https://github.com/for404cat/exif-studio)
 
-本地运行的照片/视频元数据工作台，使用 Rust 和 `egui` 原生绘制。它直接读取普通目录或 SMB/UNC 共享，不依赖数据库、WebView 或云服务；扫描、缩略图、查重、水印都在本机完成。
+本地运行的照片/视频元数据工作台，使用 Rust 和 `egui` 原生绘制。它直接读取普通目录或 SMB/UNC 共享，不依赖数据库、WebView 或云端账号；扫描、缩略图、查重、批量 EXIF 写入、水印都在本机完成（仅 GPS 地图选点按需拉取免 Key 开源地图瓦片与 Nominatim 地名检索）。
 
 当前版本 `0.1.0`，Windows 是主要开发和测试平台，macOS/Linux 共用同一套代码并保留平台适配。
 
 [![Exif Studio 浏览界面](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/)
 
+## 下载
+
+预编译产物在 [Releases](https://github.com/for404cat/exif-studio/releases) 页面：
+
+| 平台 | 文件 | 运行要求 |
+| --- | --- | --- |
+| Windows 10/11 x64 | `exif-studio-v*-x86_64-windows.zip` | 解压即用，无需安装或运行库 |
+| Linux x64 | `exif-studio-v*-x86_64-linux.tar.gz` | glibc 2.35+（Ubuntu 22.04 / Debian 12 及更新），X11 或 Wayland 桌面，中文字体 |
+
+macOS 目前需要从源码构建。每个压缩包都附带对应的 `.sha256` 校验文件，合并清单见发布页的 `SHA256SUMS.txt`。
+
 ## 功能
 
-### 浏览与检索
+### 界面与浏览
 
-- 多文件夹标签页，递归扫描，保留每个标签页的筛选、选中项、统计和未保存编辑。
-- 缩略图网格虚拟滚动，支持连续缩放；只加载可见行的缩略图。
-- 按文件名、相机、镜头搜索；按图片/视频、子目录、优选状态筛选。
-- 照片按文件名、拍摄时间或分辨率排序。时间排序时提供可点击/拖动的时间轴，直接跳到对应时间段。
+- 浅色「晨露」/ 深色「夜露」双主题一键切换，克制磨砂亚克力卡片与双瞳氛围画布，带 180ms 视图过渡微动效。
+- 多文件夹标签页，递归扫描，保留每个标签页的筛选、多选集合、统计和未保存编辑。
+- 缩略图网格虚拟滚动，支持连续缩放；只加载可见行的缩略图，支持 `Ctrl` / `Shift` / `Ctrl+A` 多选。
+- 全屏大图灯箱（点击预览或 `Space`）：滚轮缩放、双击 2×、拖拽平移、`←/→` 切图、`S` 星标，支持点击两侧空白、`Esc`、`Alt+←` 或鼠标侧键后退返回。
+- 按文件名、相机、镜头搜索；按图片/视频、子目录、优选状态筛选；时间排序附带可点击/拖动的时间轴。
 - 子目录分组显示为标签，默认两行；展开后限高虚拟滚动，不会把照片网格挤出视野。
 - 视频先弹出“将在外部应用打开”的确认，再交给系统播放器。
 
-### 元数据
+### 元数据、批量工作台与在线地图选点
 
-- 读取相机、镜头、分辨率、拍摄时间、曝光、光圈、快门、焦距、ISO、GPS 等字段。
-- 完整 EXIF 分组展示，支持折叠摘要和原始标签开关。
-- 编辑描述、作者、版权、软件、机身、镜头、拍摄时间、曝光参数、方向、GPS；默认写入前生成 `.bak` 备份。
+- 读取相机、镜头、分辨率、拍摄时间、曝光、光圈、快门、焦距、ISO、GPS 等字段；完整 EXIF 分组展示，支持折叠摘要、原始标签开关与一键「提取为批量模板」。
+- 单图与多选批量工作台均支持编辑作者、版权、描述、软件、备注、机身、镜头、焦距、35mm 等效焦距、拍摄时间与 GPS；默认写入前生成 `.bak` 备份。
+- **Rust 多线程并发批量写入**：按 CPU 核心数并发读写 EXIF，大批量处理提速 4–8×；支持**拍摄时间相对偏移（±天/时/分/秒）**修正时区与双机时钟差。
+- **隐私脱敏与清单导出**：支持一键仅清除 GPS、一键全量隐私脱敏（清空 GPS/机身/镜头/署名并保留方向）、导出 CSV / JSON 清单（可选 SHA-256 校验值）。
+- **二次确认批量删除**：默认移至系统回收站（Windows `SHFileOperationW` / Linux `gio trash` / macOS `~/.Trash`），显式勾选确认后支持彻底永久删除。
+- **在线开源地图选点**：单图与批量 GPS 编辑均内嵌可交互小地图，并支持展开全屏大地图进行中文地名检索（Nominatim）或直接输入坐标跳转；内置 **黑金 / 夜露 / 晨露 / 详图 / 卫星** 5 种免 Key 公共瓦片源与本地磁盘缓存（Windows 经原生 WinHTTP 自动跟随系统代理，Linux/macOS 使用系统 `curl`）。
 - 损坏、截断或不支持的图片显示简短提示，原始技术错误放在悬停提示里，不直接铺在界面上。
 
-### 查重
+### 查重与高清对比工作台
 
-- 本地 dHash 感知哈希 + 亮度/锐度/对比度/分辨率画质评分。
-- 相似照片自动分组，并为每组标出画质最佳的一张。
-- 分页（每页 20 组）和瀑布流两种布局；支持 `PageUp`/`PageDown` 和鼠标侧键翻页。
-- 可按重复数量、时间或分辨率排序；时间排序下滚动位置会变成时间轴。
-- 指纹由 4–16 个 CPU 线程计算，GPU 只负责界面渲染。
+- 全新 `v2` 视觉查重引擎：SHA-256 字节级精确匹配 + 32×32 2D DCT `pHash` + 水平/垂直 128-bit `dHash` + 抗曝光漂移 4×4 空间 YCbCr 色彩网格 + 全分辨率 5-ROI Tenengrad/Laplacian 光学锐度评估。
+- 提供 **仅完全相同 / 严格 / 均衡 / 宽松** 4 档严格度，切换即时重聚类无需重新解码原图。
+- 单击列表缩略图仅聚焦预选，不再突脸弹窗；双击或点击「高清对比」切入全幅 **1600px 真高清双栏对比工作台**：
+  - 独立高清解码通道，支持同步 1×–6× 滚轮缩放与拖拽平移，自动高亮分辨率/体积/锐度/综合分胜出项；
+  - 左侧基准图下方切换「上一组 / 下一组」，右侧候选图下方切换「← 上一张 / 下一张 →」，底部胶片带可自由点选组内任意照片并随时互换保留基准；
+  - 支持点击留白、`Esc`、`Alt+←` 或鼠标侧键后退返回列表，以及一键移入安全隔离文件夹或回收站。
+- 分页（每页 20 组）和瀑布流两种布局；支持按重复数、可省空间、相似度、时间或分辨率排序。
 
 ### 统计与水印
 
@@ -79,7 +96,14 @@ cargo build --release
 # macOS / Linux: target/release/exif-studio
 ```
 
-Linux 需要常见的 X11/Wayland 桌面依赖和中文字体（Noto Sans CJK、文泉驿等）。文件选择器使用 XDG Desktop Portal 或桌面环境提供的目录选择能力。
+Linux 需要常见的 X11/Wayland 桌面依赖和中文字体（Noto Sans CJK、文泉驿等）。Debian/Ubuntu 下可用：
+
+```bash
+sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev \
+  libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+```
+
+文件选择器使用 XDG Desktop Portal 或桌面环境提供的目录选择能力。
 
 生成测试素材：
 
@@ -104,6 +128,13 @@ cargo test --all-targets
 | `Ctrl+O` | 打开文件夹 |
 | `Ctrl+W` | 关闭当前标签页 |
 | `Ctrl+Tab` | 下一个标签页 |
+| `Ctrl+A` | 浏览视图全选当前筛选结果 |
+| `Space` | 打开/关闭大图灯箱 |
+| `S` | 切换当前照片星标 |
+| `← / →` | 切图 / 查重对比切换候选照片 |
+| `[ / ]` | 查重对比切换上一组 / 下一组 |
+| `0` | 复位灯箱或查重对比缩放 |
+| `Esc` / `Alt+←` / 鼠标侧键后退 | 退出灯箱、查重对比、大地图选点或弹窗 |
 | `F5` | 重新扫描 |
 | `Ctrl+S` | 保存 EXIF 编辑 |
 | `PageUp/PageDown` | 查重分页 |
@@ -120,8 +151,9 @@ cargo test --all-targets
 ```text
 exif-studio/
 ├── metadata.json          # 文件元数据，按大小/修改时间失效
-├── vision.json            # 感知哈希与画质评分
-└── thumbs/                # 缩略图/预览，按哈希分片
+├── vision.json            # 视觉指纹（v2）与光学画质评分
+├── thumbs/                # 缩略图/预览/1600px 对比图，按哈希分片
+└── map_tiles/             # 在线开源地图瓦片磁盘缓存
 ```
 
 缓存可以在设置中修改位置、上限或清理。目录中的照片是唯一数据源，删除缓存只会触发重新扫描和解码。
@@ -130,24 +162,36 @@ exif-studio/
 
 ```text
 src/
-├── main.rs        # 入口、窗口、wgpu 初始化
-├── app.rs         # 标签页、视图、交互、轮询调度
-├── model.rs       # 媒体条目、格式与格式化
-├── scan.rs        # 流式发现 + 并行元数据读取
-├── details.rs     # 后台完整 EXIF 详情
-├── exif_io.rs     # EXIF 读写、分组、缩略图提取
-├── video.rs       # MP4/MOV 容器解析
+├── main.rs            # 入口、窗口、wgpu 初始化
+├── app/               # 模块化 UI 与交互调度
+│   ├── mod.rs         # 全局状态、轮询、快捷键与 1600px 对比通道
+│   ├── tab.rs         # 标签页状态、批量草稿（含时间偏移/脱敏）
+│   ├── shell.rs       # 顶栏、双主题切换、标签栏、状态栏与欢迎页
+│   ├── browse.rs      # 虚拟滚动网格、多选、筛选与左侧面板
+│   ├── detail.rs      # 单图详情/编辑与多线程批量工作台
+│   ├── lightbox.rs    # 全屏大图灯箱
+│   ├── stats.rs       # 统计仪表盘与清单导出
+│   ├── duplicates.rs  # 查重分组列表与全幅高清对比工作台
+│   ├── settings.rs    # 设置弹窗
+│   ├── dialogs.rs     # 批量删除/隔离/水印/外开等二次确认弹窗
+│   └── helpers.rs     # 纯函数辅助、时间轴与安全隔离移动
+├── map_picker.rs      # 免 Key 开源地图瓦片引擎、黑金着色与 Nominatim 搜索
+├── model.rs           # 媒体条目、格式与格式化
+├── scan.rs            # 流式发现 + 并行元数据读取
+├── details.rs         # 后台完整 EXIF 详情
+├── exif_io.rs         # EXIF 读写、分组、缩略图提取
+├── video.rs           # MP4/MOV 容器解析
 ├── video_poster.rs
-├── vision.rs      # dHash、画质评分、聚类、指纹缓存
-├── watermark.rs   # LSB 水印与视觉索引
+├── vision.rs          # SHA-256、pHash、H+V dHash、YCbCr 色彩网格与 ROI 锐度
+├── watermark.rs       # LSB 水印与视觉索引
 ├── stats.rs
-├── cache.rs       # 缩略图磁盘缓存
-├── metacache.rs   # 元数据缓存
-├── catalog.rs     # 星标
+├── cache.rs           # 缩略图磁盘缓存
+├── metacache.rs       # 元数据缓存
+├── catalog.rs         # 星标
 ├── settings.rs
 ├── api.rs
-├── platform.rs
-└── widgets.rs
+├── platform.rs        # 路径、字体、系统回收站与外部打开
+└── widgets.rs         # 「晨露/夜露」双主题色板、统一按钮与图表组件
 ```
 
 `site/` 是 GitHub Pages 主页，`docs/` 存放架构、开发和 API 文档。

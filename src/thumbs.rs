@@ -11,7 +11,7 @@ use crate::exif_io::read_embedded_thumbnail;
 use crate::model::is_video_extension;
 use crate::video_poster;
 
-const EMBEDDED_THUMBNAIL_MAX: u32 = 256;
+const EMBEDDED_THUMBNAIL_MAX: u32 = 128;
 
 pub struct ImageJob {
     pub path: PathBuf,
@@ -107,6 +107,7 @@ fn decode_source(path: &Path, max_size: u32) -> Result<DynamicImage, String> {
         && is_jpeg(path)
         && let Some(bytes) = read_embedded_thumbnail(path)
         && let Ok(image) = image::load_from_memory(&bytes)
+        && image.width().max(image.height()) >= max_size
     {
         return Ok(image);
     }

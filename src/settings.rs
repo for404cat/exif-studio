@@ -4,11 +4,36 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::platform;
+use crate::vision::DuplicateSensitivity;
 
 const DEFAULT_CACHE_LIMIT_MB: u64 = 1024;
 const DEFAULT_API_PORT: u16 = 7420;
 const MIN_CACHE_LIMIT_MB: u64 = 64;
 const MAX_CACHE_LIMIT_MB: u64 = 65_536;
+pub const DEFAULT_QUARANTINE_FOLDER: &str = "_exif_studio_duplicates";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThemeMode {
+    Light,
+    #[default]
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Light => "晨露浅色",
+            Self::Dark => "夜露深色",
+        }
+    }
+
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Light => Self::Dark,
+            Self::Dark => Self::Light,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DuplicatesLayout {
@@ -20,8 +45,8 @@ pub enum DuplicatesLayout {
 impl DuplicatesLayout {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Paged => "分页展示",
-            Self::Waterfall => "瀑布流",
+            Self::Paged => "分页列表",
+            Self::Waterfall => "双列瀑布流",
         }
     }
 }
@@ -48,16 +73,28 @@ impl PhotoSort {
 pub enum DuplicateSort {
     #[default]
     Count,
+    Reclaimable,
+    Similarity,
     TakenTime,
     Resolution,
 }
 
 impl DuplicateSort {
+    pub const ALL: [Self; 5] = [
+        Self::Count,
+        Self::Reclaimable,
+        Self::Similarity,
+        Self::TakenTime,
+        Self::Resolution,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
-            Self::Count => "重复数量（递减）",
-            Self::TakenTime => "时间（递减）",
-            Self::Resolution => "分辨率（递减）",
+            Self::Count => "重复数量（高→低）",
+            Self::Reclaimable => "可省空间（大→小）",
+            Self::Similarity => "相似度（高→低）",
+            Self::TakenTime => "拍摄时间（新→旧）",
+            Self::Resolution => "分辨率（高→低）",
         }
     }
 }
@@ -71,7 +108,10 @@ pub struct Settings {
     pub show_raw_tags: bool,
     pub thumbnail_zoom: f32,
     pub watermark_folder: String,
+    pub quarantine_folder: String,
     pub duplicates_layout: DuplicatesLayout,
+    pub duplicates_sensitivity: DuplicateSensitivity,
+    pub theme: ThemeMode,
     pub photo_sort: PhotoSort,
     pub duplicates_sort: DuplicateSort,
     pub api_enabled: bool,
@@ -86,9 +126,12 @@ impl Default for Settings {
             cache_limit_mb: DEFAULT_CACHE_LIMIT_MB,
             backup: true,
             show_raw_tags: false,
-            thumbnail_zoom: 0.18,
+            thumbnail_zoom: 0.22,
             watermark_folder: "watermarked".to_string(),
+            quarantine_folder: DEFAULT_QUARANTINE_FOLDER.to_string(),
             duplicates_layout: DuplicatesLayout::default(),
+            duplicates_sensitivity: DuplicateSensitivity::default(),
+            theme: ThemeMode::default(),
             photo_sort: PhotoSort::default(),
             duplicates_sort: DuplicateSort::default(),
             api_enabled: false,
@@ -153,16 +196,9 @@ impl Settings {
             .cache_limit_mb
             .clamp(MIN_CACHE_LIMIT_MB, MAX_CACHE_LIMIT_MB);
         self.thumbnail_zoom = self.thumbnail_zoom.clamp(0.0, 1.0);
-        let folder = self.watermark_folder.trim();
-        self.watermark_folder = if folder.is_empty()
-            || folder == "."
-            || folder == ".."
-            || folder.contains(['/', '\\', ':', '\0'])
-        {
-            "watermarked".to_string()
-        } else {
-            folder.to_string()
-        };
+        self.watermark_folder = sanitize_subfolder(&self.watermark_folder, "watermarked");
+        self.quarantine_folder =
+            sanitize_subfolder(&self.quarantine_folder, DEFAULT_QUARANTINE_FOLDER);
         if self.api_port < 1024 {
             self.api_port = DEFAULT_API_PORT;
         }
@@ -180,6 +216,19 @@ impl Settings {
     }
 }
 
+fn sanitize_subfolder(raw: &str, fallback: &str) -> String {
+    let folder = raw.trim();
+    if folder.is_empty()
+        || folder == "."
+        || folder == ".."
+        || folder.contains(['/', '\\', ':', '\0'])
+    {
+        fallback.to_string()
+    } else {
+        folder.to_string()
+    }
+}
+
 pub fn cache_limit_range_mb() -> std::ops::RangeInclusive<u64> {
     MIN_CACHE_LIMIT_MB..=MAX_CACHE_LIMIT_MB
 }
@@ -193,11 +242,13 @@ mod tests {
         let mut settings = Settings {
             cache_limit_mb: 1,
             api_port: 80,
+            quarantine_folder: "../bad".to_string(),
             ..Settings::default()
         };
         settings.normalize();
         assert_eq!(settings.cache_limit_mb, MIN_CACHE_LIMIT_MB);
         assert_eq!(settings.api_port, DEFAULT_API_PORT);
+        assert_eq!(settings.quarantine_folder, DEFAULT_QUARANTINE_FOLDER);
     }
 
     #[test]
@@ -207,6 +258,10 @@ mod tests {
         assert_eq!(settings.cache_limit_mb, DEFAULT_CACHE_LIMIT_MB);
         assert_eq!(settings.api_port, DEFAULT_API_PORT);
         assert_eq!(settings.duplicates_layout, DuplicatesLayout::Paged);
+        assert_eq!(
+            settings.duplicates_sensitivity,
+            DuplicateSensitivity::Balanced
+        );
         assert_eq!(settings.photo_sort, PhotoSort::Filename);
         assert_eq!(settings.duplicates_sort, DuplicateSort::Count);
     }

@@ -27,23 +27,24 @@ FolderTab ──► scan ──► entries（媒体条目）
 | 模块 | 职责 |
 | --- | --- |
 | `main.rs` | 命令行参数、窗口、wgpu 后端初始化 |
-| `app.rs` | 应用状态、标签页、所有视图、交互与轮询调度 |
+| `app/` | 模块化 UI 调度（`mod.rs`、`tab.rs`、`shell.rs`、`browse.rs`、`detail.rs`、`lightbox.rs`、`stats.rs`、`duplicates.rs`、`settings.rs`、`dialogs.rs`、`helpers.rs`） |
+| `map_picker.rs` | 免 Key 开源/Esri 瓦片引擎、黑金 LUT 着色、磁盘缓存、Nominatim 地名搜索与地图选点 UI |
 | `model.rs` | `MediaEntry`、`ImageInfo`、`VideoInfo`、格式列表与格式化 |
 | `scan.rs` | 流式目录发现、并行元数据读取、扫描消息 |
 | `details.rs` | 详情线程，加载完整 EXIF 与可编辑字段 |
 | `exif_io.rs` | EXIF 读取、分组、缩略图提取、字段校验与写入 |
 | `video.rs` | MP4/MOV 家族容器解析，只读 |
 | `video_poster.rs` | 视频首帧：Windows Shell、macOS Quick Look、Linux ffmpeg |
-| `vision.rs` | dHash 指纹、画质评分、相似组聚类、指纹缓存 |
-| `watermark.rs` | LSB 水印、PNG 副本、视觉索引与截图识别 |
+| `vision.rs` | SHA-256、32×32 pHash、128-bit H+V dHash、YCbCr 色彩网格、全分辨率 ROI 锐度与实时重聚类 |
+| `watermark.rs` | LSB 水印、PNG 副本、视觉索引与截图识别（复用 `vision::phash_32x32`） |
 | `stats.rs` | 统计聚合 |
 | `cache.rs` | 缩略图磁盘缓存、容量上限与 LRU |
 | `metacache.rs` | 文件元数据 JSON 缓存 |
 | `catalog.rs` | 星标持久化 |
 | `settings.rs` | 配置持久化与默认值 |
 | `api.rs` | 回环 HTTP 服务、Token 鉴权、只读查询 |
-| `platform.rs` | 配置目录、字体、文件管理器/播放器调用 |
-| `widgets.rs` | 主题、通用绘制组件、滚动条样式 |
+| `platform.rs` | 配置目录、字体、系统回收站（`SHFileOperationW` / `gio trash` / `~/.Trash`）、文件管理器/播放器调用 |
+| `widgets.rs` | 浅/深双主题色板、根画布底纹、统一按钮组件、图表与动效 |
 
 ## 2. 线程模型
 
@@ -51,8 +52,11 @@ FolderTab ──► scan ──► entries（媒体条目）
 | --- | --- | --- |
 | 目录发现 | 每个扫描任务 1 个线程 | `ScanMsg::Discovering/Started` |
 | 元数据读取 | 4–24 个工作线程 | 有序 `ScanMsg::Entries`，批量 32 条 |
-| 缩略图 | 4–8 个工作线程 | `ImageResult`，UI 侧限制每帧上传 6 张纹理 |
+| 缩略图 | 4–8 个工作线程 | `ImageResult`，UI 侧限制每帧上传 8 张纹理 |
 | 大图预览 | 1 个工作线程 | `ImageResult` |
+| 查重高清对比 | 2 个工作线程（独立 1600px 通道） | `ImageResult`，独立 LRU 纹理表 |
+| 在线地图瓦片与搜索 | 4 个 LIFO 瓦片线程 + 按需地理编码线程 | `TileResult` / `Vec<GeoHit>` 通道轮询 |
+| 批量 EXIF 写入 | `std::thread::scope` 最多 8 线程并发分片 | 完成后统一更新缓存与 UI |
 | 完整 EXIF 详情 | 1 个线程 | `DetailsResult` |
 | 视觉分析 | 1 个协调线程 + 4–16 个计算线程 | `VisionMsg::Progress/Finished/Failed` |
 | 水印写入/识别 | 每次操作 1 个临时线程 | `mpsc` 结果，对话框轮询 |
@@ -83,7 +87,7 @@ Windows 上 wgpu 只启用 DX12/Vulkan，避免部分 Intel 驱动的 WGL 后端
 
 有扫描、缩略图请求、动画或提示条时，UI 会按 100ms 或更短间隔重绘；完全空闲时依赖 egui 的按需重绘。
 
-模态弹窗背景通过 `ctx.request_screenshot` 截图、降采样和盒式模糊生成纹理。截图完成前会跳过底层的绘制，避免把遮罩也截进去。
+底层「白露未晞」双瞳柔光画布直接绘制在根 `ui.painter()`（位于所有同层 `Panel` / `CentralPanel` 之前），上方采用轻量半透明磨砂亚克力卡片与半透明模态遮罩（`modal_scrim`），避免截屏模糊带来的性能与闪烁开销。
 
 ### `with_tab_mut`
 
@@ -151,14 +155,16 @@ self.tabs[index] = tab;
 | 缓存 | 位置 | 键 | 失效条件 |
 | --- | --- | --- | --- |
 | 元数据 | `metadata.json` | 路径十六进制 + 文件大小 + 修改时间纳秒 | 文件大小/修改时间变化、超过 90 天、超 50,000 条或 128MB |
-| 视觉指纹 | `vision.json` | 路径十六进制 + 大小 + 修改时间 | 文件大小/修改时间变化、超过 100,000 条或 64MB |
-| 缩略图/预览 | `thumbs/<2位分片>/<hash>.cache` | FNV-1a(路径 + 大小 + 修改时间 + variant) | 文件变化导致 key 变化；按总字节数 LRU 清理 |
+| 视觉指纹 | `vision.json`（`CACHE_VERSION = 2`） | 路径十六进制 + 大小 + 修改时间 | 文件大小/修改时间变化、超过 100,000 条或 64MB |
+| 缩略图/预览/对比图 | `thumbs/<2位分片>/<hash>.cache` | FNV-1a(路径 + 大小 + 修改时间 + variant) | 文件变化导致 key 变化；按总字节数 LRU 清理 |
+| 在线地图瓦片 | `map_tiles/<bucket>/<z>/<x>/<y>.png` | 瓦片源桶 + 缩放层级 + 瓦片坐标 | 黑金与 OSM 详图共用 `osm_standard` 桶 |
 
-variant 常量在 `app.rs`：
+variant 常量在 `src/app/mod.rs`：
 
 - `THUMB_VARIANT`：112px 小图。
 - `THUMB_LARGE_VARIANT`：256px 大图。
 - `PREVIEW_VARIANT`：1600px 预览。
+- `COMPARE_VARIANT`：1600px 查重高清对比独立通道。
 
 缓存文件使用临时文件 + 原子重命名写入。缩略图解码优先读取 JPEG 内嵌 EXIF 缩略图，只有尺寸不够或格式不支持时才解码原图。视频封面不进入元数据缓存，只进入图片缓存。
 

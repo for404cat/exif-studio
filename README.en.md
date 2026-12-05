@@ -4,37 +4,54 @@
 
 [Project page](https://for404cat.github.io/exif-studio/) · [GitHub](https://github.com/for404cat/exif-studio)
 
-A local-first metadata workbench for photos and videos, built with Rust and `egui`. It reads ordinary folders and SMB/UNC shares directly, with no database, WebView, or cloud service. Scanning, thumbnails, duplicate detection and watermarking all run on the machine.
+A local-first metadata workbench for photos and videos, built with Rust and `egui`. It reads ordinary folders and SMB/UNC shares directly, with no database, WebView, or cloud account. Scanning, thumbnails, duplicate detection, batch EXIF writing and watermarking all run locally (only the optional GPS map picker fetches keyless open map tiles and Nominatim geocoding on demand).
 
 Current version: `0.1.0`. Windows is the primary development and test platform; macOS and Linux share the same code with platform-specific adapters.
 
 [![Exif Studio browse view](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/index.en.html)
 
+## Download
+
+Prebuilt binaries are published on the [Releases](https://github.com/for404cat/exif-studio/releases) page:
+
+| Platform | File | Requirements |
+| --- | --- | --- |
+| Windows 10/11 x64 | `exif-studio-v*-x86_64-windows.zip` | Unzip and run; no installer or runtime needed |
+| Linux x64 | `exif-studio-v*-x86_64-linux.tar.gz` | glibc 2.35+ (Ubuntu 22.04 / Debian 12 or newer), X11 or Wayland desktop, CJK fonts |
+
+macOS currently requires building from source. Every archive ships with a matching `.sha256` file; the combined list is in `SHA256SUMS.txt` on the release page.
+
 ## Features
 
-### Browsing and search
+### UI and browsing
 
-- Multiple folder tabs, each keeping its own filters, selection, statistics and unsaved edits.
-- Recursive scanning and a virtualized thumbnail grid with continuous zoom. Only visible rows request thumbnails.
-- Search by filename, camera or lens; filter by images/videos, subfolder or favorites.
-- Sort photos by filename, capture time or resolution. Time sorting adds a clickable/draggable timeline that jumps to a period.
-- Subfolder groups are shown as chips. Two rows by default; the expanded list is height-limited and virtualized, so the photo grid keeps its space.
+- Light ("Morning Dew") and Dark ("Night Dew") dual themes with restrained frosted-acrylic surfaces, dual-tone ambient canvas and 180 ms view transitions.
+- Multiple folder tabs, each keeping its own filters, multi-selection set, statistics and unsaved edits.
+- Recursive scanning and a virtualized thumbnail grid with continuous zoom and `Ctrl` / `Shift` / `Ctrl+A` multi-selection.
+- Full-screen Lightbox (`Space` or clicking the preview): wheel zoom, double-click 2×, drag pan, arrow navigation, `S` to star, and closing via clicking blank margin, `Esc`, `Alt+←` or mouse Back side button.
+- Search by filename, camera or lens; filter by images/videos, subfolder or favorites; time sorting adds a clickable/draggable timeline.
+- Subfolder groups are shown as chips (two rows by default; expanded list is height-limited and virtualized).
 - Opening a video in an external player always asks for confirmation first.
 
-### Metadata
+### Metadata, batch workbench and online map GPS picker
 
-- Read camera, lens, resolution, capture time, exposure, aperture, shutter speed, focal length, ISO and GPS.
-- Full EXIF groups, collapsible summaries and a raw-tag toggle.
-- Edit description, artist, copyright, software, body, lens, capture time, exposure, orientation and GPS. A `.bak` backup is created by default.
-- Damaged, truncated or unsupported images show a short message; the original technical error stays in a hover tooltip.
+- Read camera, lens, resolution, capture time, exposure, aperture, shutter speed, focal length, ISO and GPS; full EXIF groups, collapsible summaries, raw-tag toggle and one-click "Extract as batch template".
+- Single-photo and multi-select batch editing for artist, copyright, description, software, user comment, camera make/model, lens make/model, focal length, 35 mm equivalent, capture time and GPS; creates `.bak` backups by default.
+- **Multi-threaded Rust batch EXIF writer**: parallelized across CPU cores via `std::thread::scope` (4–8× faster on large batches); includes **batch timestamp shift (`±days/hours/minutes/seconds`)** to fix timezone mistakes or multi-camera clock drift while keeping burst intervals.
+- **Privacy scrubbing & manifest export**: one-click GPS strip, one-click full privacy scrub (clears GPS, camera, lens and author tags while preserving orientation), and CSV / JSON manifest export with optional SHA-256 checksums.
+- **Double-confirmed batch deletion**: moves files to the OS Recycle Bin / Trash by default (`SHFileOperationW` on Windows, `gio trash` on Linux, `~/.Trash` on macOS), with an explicit opt-in checkbox for permanent deletion.
+- **Interactive keyless online map picker**: embedded interactive map and full-screen map modal with Nominatim place search and direct `lat, lon` jump. Ships with 5 keyless public tile styles (**Golden Dark**, **ArcGIS Dark Gray**, **ArcGIS Light Gray**, **OSM Standard**, **ArcGIS Satellite**) and local disk caching via native WinHTTP on Windows (auto system proxy) or system `curl` on Unix.
+- Damaged, truncated or unsupported images show a short message; the raw error stays in a hover tooltip.
 
-### Duplicate detection
+### Duplicate detection and HD compare workspace
 
-- Local dHash perceptual hashing plus brightness, sharpness, contrast and resolution quality scoring.
-- Similar photos are grouped automatically, with the best-looking frame in each group marked.
-- Paged view (20 groups per page) and waterfall view; `PageUp`/`PageDown` and mouse side buttons work for paging.
-- Sort by duplicate count, time or resolution. Under time sorting, the scroll position becomes a jumpable timeline.
-- Fingerprints are computed on 4–16 CPU threads. The GPU only renders the interface.
+- Rewritten `v2` vision engine: exact SHA-256 deduplication + 32×32 separable 2D DCT `pHash` + 128-bit H+V `dHash` + exposure-tolerant 4×4 spatial YCbCr color grid + full-resolution 5-ROI Tenengrad/Laplacian optical sharpness scoring.
+- 4 live sensitivity presets (**Exact Only / Strict / Balanced / Loose**) that re-cluster instantly without re-decoding photos.
+- Single-click focuses an item in the list without popping up an intrusive modal; double-click or "HD Compare" opens a full-pane **1600 px side-by-side compare workspace**:
+  - Dedicated 1600 px HD decode channel with synchronized 1×–6× zoom/pan and winner highlights across resolution, size, sharpness and overall score.
+  - Group switching (`Prev / Next group`) sits cleanly beneath the left base photo, candidate switching (`Prev / Next photo`) sits beneath the right candidate photo, plus a bottom filmstrip to jump to any frame or swap the base photo.
+  - Supports returning via clicking blank margin, `Esc`, `Alt+←` or mouse Back side button, plus safe quarantine folder or Recycle Bin cleanup.
+- Paged (20 groups/page) and waterfall views; sort by count, reclaimable bytes, similarity, time or resolution.
 
 ### Statistics and watermarking
 
@@ -79,7 +96,14 @@ cargo build --release
 # macOS / Linux: target/release/exif-studio
 ```
 
-Linux needs the usual X11/Wayland desktop dependencies and a CJK font (Noto Sans CJK, WenQuanYi, etc.). The folder picker uses XDG Desktop Portal or the desktop environment's native picker.
+Linux needs the usual X11/Wayland desktop dependencies and a CJK font (Noto Sans CJK, WenQuanYi, etc.). On Debian/Ubuntu:
+
+```bash
+sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev \
+  libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+```
+
+The folder picker uses XDG Desktop Portal or the desktop environment's native picker.
 
 Generate test media:
 
@@ -104,6 +128,13 @@ cargo test --all-targets
 | `Ctrl+O` | Open folder |
 | `Ctrl+W` | Close current tab |
 | `Ctrl+Tab` | Next tab |
+| `Ctrl+A` | Select all filtered files in Browse |
+| `Space` | Toggle full-screen Lightbox |
+| `S` | Toggle favorite star |
+| `← / →` | Navigate photos / switch candidate in HD Compare |
+| `[ / ]` | Previous / next group in HD Compare |
+| `0` | Reset Lightbox or HD Compare zoom |
+| `Esc` / `Alt+←` / Mouse Back button | Close Lightbox, HD Compare, map modal or dialogs |
 | `F5` | Rescan |
 | `Ctrl+S` | Save EXIF edits |
 | `PageUp/PageDown` | Duplicate pages |
@@ -120,8 +151,9 @@ Cache layout:
 ```text
 exif-studio/
 ├── metadata.json          # file metadata, invalidated by size/mtime
-├── vision.json            # perceptual hashes and quality scores
-└── thumbs/                # thumbnails/previews, sharded by hash
+├── vision.json            # visual fingerprints (v2) and optical quality scores
+├── thumbs/                # thumbnails/previews/1600px compare frames, sharded by hash
+└── map_tiles/             # cached online map tiles
 ```
 
 The cache location, limit and cleanup are available in Settings. Files on disk are the only source of truth; deleting the cache only causes a re-read.
@@ -130,24 +162,36 @@ The cache location, limit and cleanup are available in Settings. Files on disk a
 
 ```text
 src/
-├── main.rs        # entry point, window and wgpu setup
-├── app.rs         # tabs, views, interaction and polling
-├── model.rs       # media entries, formats and formatting
-├── scan.rs        # streaming discovery + parallel metadata reads
-├── details.rs     # background full-EXIF details
-├── exif_io.rs     # EXIF read/write, grouping, embedded thumbnails
-├── video.rs       # MP4/MOV container parser
+├── main.rs            # entry point, window and wgpu setup
+├── app/               # modular UI and interaction coordinator
+│   ├── mod.rs         # app state, polling, shortcuts and 1600px compare channel
+│   ├── tab.rs         # per-tab state and batch edit draft (time shift / privacy scrub)
+│   ├── shell.rs       # top bar, dual-theme toggle, tab strip, status bar and welcome
+│   ├── browse.rs      # virtualized grid, multi-select, filters and left panel
+│   ├── detail.rs      # single-photo inspector/editor and parallel batch workbench
+│   ├── lightbox.rs    # full-screen Lightbox viewer
+│   ├── stats.rs       # statistics dashboard and manifest export
+│   ├── duplicates.rs  # duplicate list and full-pane HD compare workspace
+│   ├── settings.rs    # settings modal
+│   ├── dialogs.rs     # delete/quarantine/watermark/external-open confirmations
+│   └── helpers.rs     # pure helpers, timeline axis and safe quarantine moves
+├── map_picker.rs      # keyless open map tiles, golden-dark LUT and Nominatim search
+├── model.rs           # media entries, formats and formatting
+├── scan.rs            # streaming discovery + parallel metadata reads
+├── details.rs         # background full-EXIF details
+├── exif_io.rs         # EXIF read/write, grouping, embedded thumbnails
+├── video.rs           # MP4/MOV container parser
 ├── video_poster.rs
-├── vision.rs      # dHash, quality scoring, clustering, fingerprint cache
-├── watermark.rs   # LSB watermark and visual index
+├── vision.rs          # SHA-256, pHash, H+V dHash, YCbCr color grid and ROI sharpness
+├── watermark.rs       # LSB watermark and visual index
 ├── stats.rs
-├── cache.rs       # thumbnail disk cache
-├── metacache.rs   # metadata cache
-├── catalog.rs     # ratings
+├── cache.rs           # thumbnail disk cache
+├── metacache.rs       # metadata cache
+├── catalog.rs         # ratings
 ├── settings.rs
 ├── api.rs
-├── platform.rs
-└── widgets.rs
+├── platform.rs        # paths, fonts, OS Recycle Bin/Trash and external launchers
+└── widgets.rs         # dual-theme palette, unified buttons and charts
 ```
 
 `site/` contains the GitHub Pages landing page; `docs/` contains architecture, development and API documentation.

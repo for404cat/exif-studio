@@ -27,23 +27,24 @@ Module responsibilities:
 | Module | Responsibility |
 | --- | --- |
 | `main.rs` | CLI arguments, window, wgpu backend setup |
-| `app.rs` | application state, tabs, all views, interaction and polling |
+| `app/` | modular UI coordinator (`mod.rs`, `tab.rs`, `shell.rs`, `browse.rs`, `detail.rs`, `lightbox.rs`, `stats.rs`, `duplicates.rs`, `settings.rs`, `dialogs.rs`, `helpers.rs`) |
+| `map_picker.rs` | keyless open/Esri tile engine, golden-dark LUT, disk cache, Nominatim search and map UI |
 | `model.rs` | `MediaEntry`, `ImageInfo`, `VideoInfo`, format lists and formatting |
 | `scan.rs` | streaming discovery, parallel metadata reads, scan messages |
 | `details.rs` | detail thread for full EXIF and editable fields |
 | `exif_io.rs` | EXIF reading, grouping, embedded thumbnails, validation and writing |
 | `video.rs` | read-only MP4/MOV-family container parser |
 | `video_poster.rs` | video posters: Windows Shell, macOS Quick Look, Linux ffmpeg |
-| `vision.rs` | dHash fingerprints, quality scoring, clustering, fingerprint cache |
-| `watermark.rs` | LSB watermark, PNG copy, visual index and screenshot matching |
+| `vision.rs` | SHA-256, 32×32 pHash, 128-bit H+V dHash, YCbCr color grid, full-res ROI sharpness and live reclustering |
+| `watermark.rs` | LSB watermark, PNG copy, visual index and screenshot matching (reuses `vision::phash_32x32`) |
 | `stats.rs` | aggregate statistics |
 | `cache.rs` | thumbnail disk cache, size limit and LRU |
 | `metacache.rs` | file metadata JSON cache |
 | `catalog.rs` | persistent ratings |
 | `settings.rs` | persisted settings and defaults |
 | `api.rs` | loopback HTTP server, token auth, read-only queries |
-| `platform.rs` | config directories, fonts, file manager/player launching |
-| `widgets.rs` | theme, shared drawing widgets, scrollbar styling |
+| `platform.rs` | config directories, fonts, OS Recycle Bin/Trash (`SHFileOperationW` / `gio trash` / `~/.Trash`), external launchers |
+| `widgets.rs` | dual-theme palettes, ambient root canvas, unified buttons, charts and transitions |
 
 ## 2. Thread model
 
@@ -51,8 +52,11 @@ Module responsibilities:
 | --- | --- | --- |
 | Directory discovery | one per scan job | `ScanMsg::Discovering/Started` |
 | Metadata reads | 4–24 workers | ordered `ScanMsg::Entries`, batches of 32 |
-| Thumbnails | 4–8 workers | `ImageResult`; the UI uploads at most 6 textures per frame |
+| Thumbnails | 4–8 workers | `ImageResult`; the UI uploads at most 8 textures per frame |
 | Preview | 1 worker | `ImageResult` |
+| Duplicate HD compare | 2 workers (dedicated 1600 px channel) | `ImageResult` with separate LRU texture cache |
+| Online map tiles & geocode | 4 LIFO tile workers + on-demand geocode thread | `TileResult` / `Vec<GeoHit>` channels |
+| Batch EXIF writes | `std::thread::scope` up to 8 parallel workers | merged back into caches and tab entries |
 | Full EXIF details | 1 thread | `DetailsResult` |
 | Vision analysis | 1 coordinator + 4–16 compute workers | `VisionMsg::Progress/Finished/Failed` |
 | Watermark write/extract | one temporary thread per operation | `mpsc` result polled by the dialog |
@@ -83,7 +87,7 @@ Each frame of `ExifStudioApp::ui` roughly follows this order:
 
 While scanning, thumbnails, animations or a toast are active, the UI schedules repaints at 100 ms or shorter intervals. When idle, egui repaints on demand.
 
-Modal backdrops are captured with `ctx.request_screenshot`, downsampled and box-blurred into a texture. The underlying UI is skipped for the capture frames so the dimming layer is not embedded in the screenshot.
+The ambient dual-tone backdrop is painted directly onto the root `ui.painter()` before top-level panels so it stays strictly behind all panels; modal overlays use a lightweight translucent scrim (`modal_scrim`) with zero screenshot-blur overhead.
 
 ### `with_tab_mut`
 
@@ -151,14 +155,16 @@ Discovery first calls `read_dir` once so an inaccessible folder produces `Failed
 | Cache | Location | Key | Invalidation |
 | --- | --- | --- | --- |
 | Metadata | `metadata.json` | hex path + size + mtime nanoseconds | size/mtime change, older than 90 days, more than 50,000 records or 128 MB |
-| Visual fingerprints | `vision.json` | hex path + size + mtime | size/mtime change, more than 100,000 records or 64 MB |
-| Thumbnails/previews | `thumbs/<2-char shard>/<hash>.cache` | FNV-1a(path + size + mtime + variant) | file change changes the key; total-size LRU eviction |
+| Visual fingerprints | `vision.json` (`CACHE_VERSION = 2`) | hex path + size + mtime | size/mtime change, more than 100,000 records or 64 MB |
+| Thumbnails/previews/compare | `thumbs/<2-char shard>/<hash>.cache` | FNV-1a(path + size + mtime + variant) | file change changes the key; total-size LRU eviction |
+| Online map tiles | `map_tiles/<bucket>/<z>/<x>/<y>.png` | style bucket + zoom + tile x/y | Golden Dark shares `osm_standard` tiles with OSM Standard |
 
-Variant constants live in `app.rs`:
+Variant constants live in `src/app/mod.rs`:
 
 - `THUMB_VARIANT`: 112 px.
 - `THUMB_LARGE_VARIANT`: 256 px.
 - `PREVIEW_VARIANT`: 1600 px.
+- `COMPARE_VARIANT`: 1600 px dedicated channel for side-by-side duplicate comparison.
 
 Cache files are written through a temporary file and atomic rename. Thumbnail decoding first tries the embedded JPEG EXIF thumbnail, falling back to a full decode. Video posters only enter the image cache, not the metadata cache.
 

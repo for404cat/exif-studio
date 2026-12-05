@@ -1,0 +1,1753 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, Align, Align2, Button, Color32, ComboBox, FontId, Id, Label, Layout, Order, ProgressBar,
+    Rect, RichText, ScrollArea, Sense, Stroke, Ui, Vec2,
+};
+
+use crate::catalog::RatingCatalog;
+use crate::model::{MediaEntry, format_bytes, format_friendly_datetime};
+use crate::settings::{DuplicateSort, DuplicatesLayout};
+use crate::thumbs::ImageJob;
+use crate::vision::{DuplicateGroup, DuplicateItem, DuplicateKind, DuplicateSensitivity};
+use crate::widgets;
+
+use super::helpers::{
+    DUPLICATES_PAGE_SIZE, HoverTipExt, can_thumbnail, duplicate_time_axis, duplicates_total_pages,
+    entry_key, format_timeline_date, go_duplicates_page, rebuild_duplicate_view, time_fraction,
+};
+use super::tab::{
+    DUPLICATES_WATERFALL_CHUNK, DeleteRequest, DuplicateCompare, DuplicateKindFilter, FolderTab,
+    QuarantineRequest, ViewTab,
+};
+use super::{
+    COMPARE_MAX, COMPARE_VARIANT, ExifStudioApp, GRID_SPACING, MAX_THUMB_INFLIGHT,
+    THUMB_LARGE_SIZE, THUMB_LARGE_VARIANT,
+};
+
+const GROUP_PREVIEW_LIMIT: usize = 12;
+
+struct DuplicateRenderCtx<'a> {
+    entries: &'a [MediaEntry],
+    entry_index: &'a std::collections::HashMap<PathBuf, usize>,
+    textures: &'a std::collections::HashMap<u64, egui::TextureHandle>,
+    pending: &'a HashSet<u64>,
+    failed: &'a HashSet<u64>,
+    ratings: &'a RatingCatalog,
+    auto_preferred: &'a HashSet<PathBuf>,
+    focused: Option<(usize, usize)>,
+}
+
+#[derive(Default)]
+struct DuplicateActions {
+    star_toggle: Option<PathBuf>,
+    focus_item: Option<(usize, usize)>,
+    enter_compare: Option<(usize, usize)>,
+    quarantine_group: Option<(Vec<PathBuf>, u64, String)>,
+    needed: Vec<(u64, PathBuf, u16, u32)>,
+    visible_keys: HashSet<u64>,
+}
+
+impl ExifStudioApp {
+    pub(super) fn central_duplicates(&mut self, ui: &mut Ui, tab: &mut FolderTab) {
+        // 如果已进入沉浸式全幅画质对比工作台，则直接渲染对比工作台（非突脸弹窗！）
+        if tab.duplicate_compare.is_some() {
+            self.show_duplicate_compare_workspace(ui, tab);
+            return;
+        }
+        self.show_duplicate_list_view(ui, tab);
+    }
+
+    fn show_duplicate_list_view(&mut self, ui: &mut Ui, tab: &mut FolderTab) {
+        let p = widgets::palette(ui);
+        let mut restart = false;
+        let mut cancel = false;
+        let mut start_analysis = false;
+        let mut page_target: Option<usize> = None;
+        let mut autoload = false;
+        let mut quarantine_all = false;
+        let mut actions = DuplicateActions::default();
+
+        let now = ui.ctx().input(|input| input.time);
+        if !tab.scanning && !tab.vision_attempted {
+            if tab.vision_start_at <= 0.0 {
+                tab.vision_start_at = now + 0.12;
+            } else if now >= tab.vision_start_at {
+                start_analysis = true;
+            }
+        }
+
+        let mut layout = self.settings.duplicates_layout;
+        let mut sensitivity = self.settings.duplicates_sensitivity;
+        let mut sort_choice = self.settings.duplicates_sort;
+        let mut kind_filter = tab.duplicate_kind_filter;
+
+        if tab.duplicate_order_revision != tab.duplicates_revision
+            || tab.duplicate_order_sort != sort_choice
+            || tab.duplicate_order_kind != kind_filter
+        {
+            rebuild_duplicate_view(tab, sort_choice, kind_filter);
+        }
+
+        let visible_count = tab.duplicate_order.len();
+        let total_pages = duplicates_total_pages(visible_count);
+        let page = tab.duplicates_page.min(total_pages.saturating_sub(1));
+        tab.duplicates_page = page;
+        let scroll_top = std::mem::take(&mut tab.duplicates_scroll_top);
+
+        let notice = tab
+            .duplicates_notice
+            .as_ref()
+            .filter(|(_, created)| created.elapsed() < Duration::from_millis(2400))
+            .map(|(text, created)| (text.clone(), created.elapsed().as_secs_f32()));
+
+        let auto_preferred = tab
+            .vision_report
+            .as_ref()
+            .map(|report| report.preferred.clone())
+            .unwrap_or_default();
+        let entry_index = tab.entry_index.clone();
+        let render_ctx = DuplicateRenderCtx {
+            entries: &tab.entries,
+            entry_index: entry_index.as_ref(),
+            textures: &self.thumb_textures,
+            pending: &self.thumb_pending,
+            failed: &self.thumb_failed,
+            ratings: &self.ratings,
+            auto_preferred: auto_preferred.as_ref(),
+            focused: tab.duplicate_focused,
+        };
+
+        let start = if layout == DuplicatesLayout::Waterfall {
+            tab.duplicates_start.min(visible_count.saturating_sub(1))
+        } else {
+            page * DUPLICATES_PAGE_SIZE
+        };
+        let waterfall_loaded = tab
+            .duplicates_loaded
+            .min(visible_count.saturating_sub(start));
+        let waterfall_end = start + waterfall_loaded;
+        let more_waterfall = layout == DuplicatesLayout::Waterfall && waterfall_end < visible_count;
+
+        let mut timeline_target: Option<(usize, i64)> = None;
+        if sort_choice == DuplicateSort::TakenTime
+            && visible_count > 0
+            && tab.duplicates_cursor_anchor != (page, start)
+        {
+            let top = if layout == DuplicatesLayout::Waterfall {
+                start
+            } else {
+                page * DUPLICATES_PAGE_SIZE
+            };
+            if let Some(&group) = tab.duplicate_order.get(top)
+                && let Some(&time) = tab.duplicate_group_times.get(group)
+                && time != i64::MIN
+                && let Some(range) = tab.duplicate_time_range
+            {
+                tab.duplicates_time_cursor = time_fraction(time, range);
+            }
+            tab.duplicates_cursor_anchor = (page, start);
+        }
+
+        let mut scroll_area = ScrollArea::vertical()
+            .id_salt(("duplicates-scroll", tab.id))
+            .auto_shrink([false, false]);
+        if scroll_top {
+            scroll_area = scroll_area.vertical_scroll_offset(0.0);
+        }
+
+        scroll_area.show(ui, |ui| {
+            // 顶部极简标题与操作
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new("照片查重与画质优选")
+                            .size(22.0)
+                            .strong()
+                            .color(p.text),
+                    );
+                    ui.label(
+                        RichText::new(
+                            "SHA-256 精确匹配 · DCT pHash + 双轴 dHash + 空间色彩 · 单击预选，双击或点「高清对比」进入对比台",
+                        )
+                        .size(11.0)
+                        .color(p.coffee),
+                    );
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if tab.vision.is_some() {
+                        if ui.button("取消分析").clicked() {
+                            cancel = true;
+                        }
+                    } else if ui.button("重新分析").clicked() {
+                        restart = true;
+                    }
+                    if let Some(report) = &tab.vision_report
+                        && !report.groups.is_empty()
+                        && ui
+                            .add(
+                                Button::new(
+                                    RichText::new("清理全部非优选")
+                                        .size(12.0)
+                                        .color(p.on_accent),
+                                )
+                                .fill(p.amber)
+                                .stroke(Stroke::NONE),
+                            )
+                            .hover_tip("将每组中非优选照片安全移入隔离文件夹（不会永久删除）")
+                            .clicked()
+                    {
+                        quarantine_all = true;
+                    }
+                });
+            });
+
+            ui.add_space(10.0);
+
+            // 控制条：严格度 + 类型 + 排序 + 排版
+            widgets::card_compact(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                    ui.label(RichText::new("严格度").size(11.0).color(p.coffee));
+                    for preset in DuplicateSensitivity::ALL {
+                        if widgets::segment_chip(ui, preset.label(), sensitivity == preset)
+                            .hover_tip(preset.description())
+                            .clicked()
+                        {
+                            sensitivity = preset;
+                        }
+                    }
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("类型").size(11.0).color(p.coffee));
+                    if widgets::segment_chip(ui, "全部", kind_filter == DuplicateKindFilter::All)
+                        .clicked()
+                    {
+                        kind_filter = DuplicateKindFilter::All;
+                    }
+                    if widgets::segment_chip(
+                        ui,
+                        "完全重复",
+                        kind_filter == DuplicateKindFilter::ExactOnly,
+                    )
+                    .clicked()
+                    {
+                        kind_filter = DuplicateKindFilter::ExactOnly;
+                    }
+                    if widgets::segment_chip(
+                        ui,
+                        "近似/连拍",
+                        kind_filter == DuplicateKindFilter::PerceptualOnly,
+                    )
+                    .clicked()
+                    {
+                        kind_filter = DuplicateKindFilter::PerceptualOnly;
+                    }
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("排序").size(11.0).color(p.coffee));
+                    ComboBox::from_id_salt(("duplicates-sort", tab.id))
+                        .selected_text(sort_choice.label())
+                        .width(146.0)
+                        .show_ui(ui, |ui| {
+                            for option in DuplicateSort::ALL {
+                                ui.selectable_value(&mut sort_choice, option, option.label());
+                            }
+                        });
+                    ui.add_space(6.0);
+                    if widgets::segment_chip(ui, "分页", layout == DuplicatesLayout::Paged)
+                        .clicked()
+                    {
+                        layout = DuplicatesLayout::Paged;
+                    }
+                    if widgets::segment_chip(ui, "双列", layout == DuplicatesLayout::Waterfall)
+                        .clicked()
+                    {
+                        layout = DuplicatesLayout::Waterfall;
+                    }
+                });
+
+                if sort_choice == DuplicateSort::TakenTime
+                    && visible_count > 0
+                    && let Some(range) = tab.duplicate_time_range
+                {
+                    ui.add_space(4.0);
+                    if let Some(target) = duplicate_time_axis(
+                        ui,
+                        &tab.duplicate_order,
+                        &tab.duplicate_group_times,
+                        range,
+                        &mut tab.duplicates_time_cursor,
+                    ) {
+                        let seconds = tab
+                            .duplicate_order
+                            .get(target)
+                            .and_then(|group| tab.duplicate_group_times.get(*group))
+                            .copied()
+                            .unwrap_or(range.1);
+                        timeline_target = Some((target, seconds));
+                    }
+                }
+            });
+
+            ui.add_space(12.0);
+
+            if tab.scanning {
+                widgets::card_compact(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new("文件夹仍在扫描，完成后自动开始多维感知分析")
+                                .size(12.0)
+                                .color(p.muted),
+                        );
+                    });
+                });
+            } else if let Some((done, total)) = tab.vision_progress {
+                widgets::card_compact(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new(format!(
+                                "正在计算全分辨率锐度、DCT pHash 与色彩指纹：{done} / {total}"
+                            ))
+                            .size(12.0)
+                            .color(p.text),
+                        );
+                    });
+                    ui.add_space(6.0);
+                    ui.add(
+                        ProgressBar::new(done as f32 / total.max(1) as f32)
+                            .desired_height(5.0)
+                            .fill(p.ice)
+                            .animate(true),
+                    );
+                });
+            } else if let Some(error) = &tab.vision_error {
+                widgets::card_compact(ui, |ui| {
+                    ui.label(RichText::new(error).size(12.0).color(p.muted));
+                });
+            } else if let Some(report) = &tab.vision_report {
+                let dup_files: usize = report
+                    .groups
+                    .iter()
+                    .map(|g| g.items.len().saturating_sub(1))
+                    .sum();
+                ui.columns(4, |columns| {
+                    widgets::metric_tile(
+                        &mut columns[0],
+                        "相似组",
+                        &report.groups.len().to_string(),
+                        &format!("当前筛选显示 {visible_count} 组"),
+                        p.amber,
+                    );
+                    widgets::metric_tile(
+                        &mut columns[1],
+                        "完全重复组",
+                        &report.exact_group_count.to_string(),
+                        &format!("冗余副本共 {dup_files} 张"),
+                        p.green,
+                    );
+                    widgets::metric_tile(
+                        &mut columns[2],
+                        "预计可省空间",
+                        &format_bytes(report.reclaimable_bytes),
+                        "仅保留每组最优照片",
+                        p.ice,
+                    );
+                    widgets::metric_tile(
+                        &mut columns[3],
+                        "已分析图片",
+                        &report.analyzed.to_string(),
+                        &format!("失败 {} 张 · {}", report.failed, report.sensitivity.label()),
+                        p.teal,
+                    );
+                });
+
+                if visible_count == 0 {
+                    ui.add_space(12.0);
+                    widgets::card(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(14.0);
+                            ui.label(
+                                RichText::new(if report.groups.is_empty() {
+                                    "当前严格度下未发现重复或相似照片"
+                                } else {
+                                    "当前类型筛选下没有匹配的相似组"
+                                })
+                                .size(14.5)
+                                .strong()
+                                .color(p.text),
+                            );
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(
+                                    "可切换上方「严格度」（如改为「宽松」），无需重新解码即可即时重聚。",
+                                )
+                                .size(11.5)
+                                .color(p.muted),
+                            );
+                            ui.add_space(14.0);
+                        });
+                    });
+                }
+            } else if tab.vision_attempted {
+                widgets::card_compact(ui, |ui| {
+                    ui.label(
+                        RichText::new("视觉分析尚未运行，点击右上角「重新分析」开始。")
+                            .size(12.0)
+                            .color(p.muted),
+                    );
+                });
+            } else {
+                widgets::card_compact(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new("正在准备视觉分析…").size(12.0).color(p.muted));
+                    });
+                });
+            }
+
+            let Some(report) = &tab.vision_report else {
+                ui.add_space(20.0);
+                return;
+            };
+            if visible_count == 0 {
+                ui.add_space(20.0);
+                return;
+            }
+
+            if layout == DuplicatesLayout::Paged {
+                let end = (start + DUPLICATES_PAGE_SIZE).min(visible_count);
+                for display_index in start..end {
+                    let Some(&group_idx) = tab.duplicate_order.get(display_index) else {
+                        continue;
+                    };
+                    let Some(group) = report.groups.get(group_idx) else {
+                        continue;
+                    };
+                    ui.add_space(12.0);
+                    duplicate_group_card(
+                        ui,
+                        group,
+                        group_idx,
+                        display_index,
+                        172.0,
+                        116.0,
+                        &render_ctx,
+                        &mut actions,
+                    );
+                }
+                if total_pages > 1 {
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        if ui
+                            .add_enabled(page > 0, widgets::button_secondary_widget(ui, "上一页"))
+                            .clicked()
+                        {
+                            page_target = Some(page.saturating_sub(1));
+                        }
+                        ui.label(
+                            RichText::new(format!(
+                                "第 {} / {} 页 · 共 {} 组",
+                                page + 1,
+                                total_pages,
+                                visible_count
+                            ))
+                            .size(11.5)
+                            .color(p.muted),
+                        );
+                        if ui
+                            .add_enabled(
+                                page + 1 < total_pages,
+                                widgets::button_secondary_widget(ui, "下一页"),
+                            )
+                            .clicked()
+                        {
+                            page_target = Some(page + 1);
+                        }
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new("PageUp / PageDown 翻页")
+                                .size(10.5)
+                                .color(p.coffee),
+                        );
+                    });
+                }
+                ui.add_space(22.0);
+            } else {
+                let tile_width = 148.0;
+                let tile_height = 100.0;
+                let mut left: Vec<(&DuplicateGroup, usize, usize)> = Vec::new();
+                let mut right: Vec<(&DuplicateGroup, usize, usize)> = Vec::new();
+                for display_index in start..waterfall_end {
+                    let Some(&group_idx) = tab.duplicate_order.get(display_index) else {
+                        continue;
+                    };
+                    let Some(group) = report.groups.get(group_idx) else {
+                        continue;
+                    };
+                    if left.len() <= right.len() {
+                        left.push((group, group_idx, display_index));
+                    } else {
+                        right.push((group, group_idx, display_index));
+                    }
+                }
+                ui.add_space(12.0);
+                ui.columns(2, |columns| {
+                    for (group, group_idx, display_index) in left {
+                        duplicate_group_card(
+                            &mut columns[0],
+                            group,
+                            group_idx,
+                            display_index,
+                            tile_width,
+                            tile_height,
+                            &render_ctx,
+                            &mut actions,
+                        );
+                        columns[0].add_space(12.0);
+                    }
+                    for (group, group_idx, display_index) in right {
+                        duplicate_group_card(
+                            &mut columns[1],
+                            group,
+                            group_idx,
+                            display_index,
+                            tile_width,
+                            tile_height,
+                            &render_ctx,
+                            &mut actions,
+                        );
+                        columns[1].add_space(12.0);
+                    }
+                });
+                if more_waterfall {
+                    ui.add_space(8.0);
+                    ui.vertical_centered(|ui| {
+                        if ui
+                            .add(
+                                Button::new(format!(
+                                    "加载更多（剩余 {} 组）",
+                                    visible_count - waterfall_end
+                                ))
+                                .fill(p.surface_soft),
+                            )
+                            .clicked()
+                        {
+                            autoload = true;
+                        }
+                    });
+                }
+                ui.add_space(22.0);
+            }
+        });
+
+        if let Some((text, elapsed)) = &notice {
+            let opacity =
+                (elapsed / 0.12).clamp(0.0, 1.0) * ((2.4 - elapsed) / 0.35).clamp(0.0, 1.0);
+            let rect = ui.max_rect();
+            egui::Area::new(Id::unique("duplicates-notice"))
+                .order(Order::Foreground)
+                .fixed_pos(egui::pos2(rect.center().x - 84.0, rect.bottom() - 46.0))
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    ui.set_opacity(opacity);
+                    widgets::pill(ui, text, p.ice);
+                });
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
+        }
+
+        // 状态更新
+        if sensitivity != self.settings.duplicates_sensitivity {
+            self.settings.duplicates_sensitivity = sensitivity;
+            self.settings_draft.duplicates_sensitivity = sensitivity;
+            self.settings.save();
+            if let Some(report) = &tab.vision_report {
+                let updated = report.recluster(sensitivity);
+                let count = updated.groups.len();
+                tab.vision_report = Some(updated);
+                tab.favorites_dirty = true;
+                tab.filter_dirty = true;
+                tab.duplicate_focused = None;
+                tab.duplicate_compare = None;
+                tab.touch_duplicates();
+                tab.duplicates_notice = Some((
+                    format!("已切换「{}」· {count} 个相似组", sensitivity.label()),
+                    Instant::now(),
+                ));
+            }
+            ui.ctx().request_repaint();
+        }
+        if layout != self.settings.duplicates_layout {
+            self.settings.duplicates_layout = layout;
+            self.settings_draft.duplicates_layout = layout;
+            self.settings.save();
+            tab.duplicates_page = 0;
+            tab.duplicates_start = 0;
+            tab.duplicates_loaded = DUPLICATES_WATERFALL_CHUNK;
+            tab.duplicates_scroll_top = true;
+        }
+        if kind_filter != tab.duplicate_kind_filter {
+            tab.duplicate_kind_filter = kind_filter;
+            tab.touch_duplicates();
+        }
+        if sort_choice != self.settings.duplicates_sort {
+            self.settings.duplicates_sort = sort_choice;
+            self.settings_draft.duplicates_sort = sort_choice;
+            self.settings.save();
+            tab.touch_duplicates();
+            tab.duplicates_notice =
+                Some((format!("已按{}排序", sort_choice.label()), Instant::now()));
+        }
+        if let Some(target) = page_target {
+            go_duplicates_page(tab, target, total_pages);
+        }
+        if let Some((target, seconds)) = timeline_target {
+            let date = format_timeline_date(seconds, true);
+            if layout == DuplicatesLayout::Paged {
+                let target_page =
+                    (target / DUPLICATES_PAGE_SIZE).min(total_pages.saturating_sub(1));
+                go_duplicates_page(tab, target_page, total_pages);
+            } else {
+                tab.duplicates_start = target.min(visible_count.saturating_sub(1));
+                tab.duplicates_loaded = DUPLICATES_WATERFALL_CHUNK.min(visible_count);
+                tab.duplicates_scroll_top = true;
+            }
+            if let Some(range) = tab.duplicate_time_range {
+                tab.duplicates_time_cursor = time_fraction(seconds, range);
+            }
+            tab.duplicates_notice = Some((format!("已跳转到 {date}"), Instant::now()));
+        }
+        if autoload {
+            tab.duplicates_loaded = (tab.duplicates_loaded + DUPLICATES_WATERFALL_CHUNK)
+                .min(visible_count.saturating_sub(tab.duplicates_start).max(1));
+        }
+        if start_analysis {
+            self.start_vision(tab);
+        }
+        if cancel {
+            self.cancel_vision(tab);
+        }
+        if restart {
+            tab.duplicates_page = 0;
+            tab.duplicates_loaded = DUPLICATES_WATERFALL_CHUNK;
+            tab.duplicates_scroll_top = true;
+            self.restart_vision(tab);
+            tab.vision_start_at = now;
+        }
+        if quarantine_all && let Some(report) = &tab.vision_report {
+            let mut paths = Vec::new();
+            let mut total_bytes = 0u64;
+            for &group_idx in &tab.duplicate_order {
+                if let Some(group) = report.groups.get(group_idx) {
+                    for item in group.items.iter().skip(1) {
+                        paths.push(item.path.clone());
+                        total_bytes = total_bytes.saturating_add(item.file_size);
+                    }
+                }
+            }
+            if !paths.is_empty() {
+                self.pending_quarantine = Some(QuarantineRequest {
+                    tab_id: tab.id,
+                    paths,
+                    total_bytes,
+                    title: "清理全部非优选照片".to_string(),
+                });
+            }
+        }
+        if let Some((paths, bytes, title)) = actions.quarantine_group {
+            self.pending_quarantine = Some(QuarantineRequest {
+                tab_id: tab.id,
+                paths,
+                total_bytes: bytes,
+                title,
+            });
+        }
+        if let Some((group_idx, item_idx)) = actions.focus_item {
+            tab.duplicate_focused = Some((group_idx, item_idx));
+        }
+        if let Some((group_idx, cand_idx)) = actions.enter_compare {
+            let seq = tab.bump_transition();
+            tab.duplicate_compare = Some(DuplicateCompare::new(group_idx, cand_idx, seq));
+        }
+        if let Some(path) = actions.star_toggle {
+            let auto = auto_preferred.contains(&path);
+            self.ratings.toggle(&path, auto);
+            tab.filter_dirty = true;
+            tab.favorites_dirty = true;
+            ui.ctx().request_repaint();
+        }
+        for key in actions.visible_keys {
+            self.touch_thumb(key);
+        }
+        for (key, path, orientation, max_size) in actions.needed {
+            if self.thumb_pending.len() >= MAX_THUMB_INFLIGHT {
+                break;
+            }
+            if self.thumb_pending.contains(&key) || self.thumb_failed.contains(&key) {
+                continue;
+            }
+            self.thumb_pending.insert(key);
+            self.thumbs.request(ImageJob {
+                path,
+                max_size,
+                orientation,
+                cache_key: key,
+            });
+        }
+    }
+
+    /// 沉浸式全幅高清画质对比工作台：
+    /// - 独立 1600px 真高清解码通道（绝不拿 256px 缩略图硬拉！）
+    /// - 支持「← 上一张 / 下一张 →」与底部胶片带自由切换组内任意照片
+    /// - 支持「上一组 / 下一组」连续筛图、左右基准互换、同步滚轮缩放与拖拽平移
+    /// - 平滑返回查重列表（带过渡动画）
+    fn show_duplicate_compare_workspace(&mut self, ui: &mut Ui, tab: &mut FolderTab) {
+        let p = widgets::palette(ui);
+        let Some(mut cmp) = tab.duplicate_compare.clone() else {
+            return;
+        };
+        let Some(report) = tab.vision_report.as_ref() else {
+            tab.duplicate_compare = None;
+            return;
+        };
+        let Some(group) = report.groups.get(cmp.group_index).cloned() else {
+            tab.duplicate_compare = None;
+            return;
+        };
+        let item_count = group.items.len();
+        if item_count < 2 {
+            tab.duplicate_compare = None;
+            return;
+        }
+        cmp.base_index = cmp.base_index.min(item_count - 1);
+        cmp.candidate_index = cmp.candidate_index.min(item_count - 1);
+        if cmp.candidate_index == cmp.base_index {
+            cmp.candidate_index = if cmp.base_index == 0 { 1 } else { 0 };
+        }
+
+        // 查找当前组在 duplicate_order 中的位置，便于切换上一组/下一组
+        let order_pos = tab
+            .duplicate_order
+            .iter()
+            .position(|&idx| idx == cmp.group_index);
+        let group_total = tab.duplicate_order.len().max(1);
+
+        let base_item = &group.items[cmp.base_index];
+        let cand_item = &group.items[cmp.candidate_index];
+
+        let mut go_back = false;
+        let mut step_cand: isize = 0;
+        let mut step_group: isize = 0;
+        let mut swap_base = false;
+        let mut jump_to: Option<PathBuf> = None;
+        let mut quarantine_cand = false;
+        let mut trash_cand = false;
+        let mut quarantine_others = false;
+        let mut hd_requests: Vec<(u64, PathBuf, u16)> = Vec::new();
+        let mut thumb_requests: Vec<(u64, PathBuf, u16)> = Vec::new();
+
+        // 丝滑入场过渡动效
+        let anim_t = widgets::transition_progress(
+            ui.ctx(),
+            Id::unique(("dup-compare-enter", tab.id, cmp.transition_seq)),
+        );
+        if anim_t < 1.0 {
+            ui.set_opacity(0.25 + 0.75 * anim_t);
+            ui.add_space((1.0 - anim_t) * 6.0);
+        }
+
+        // 顶部工作台导航栏（返回 + 组切换 + 候选图切换 + 缩放预设 + 清理操作，全员严格 28px 等高齐平）
+        let top_bar_rect = widgets::card_compact(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                if widgets::btn_secondary(ui, "← 返回列表")
+                    .hover_tip("返回查重列表 (Esc / Alt+← / 鼠标侧键)")
+                    .clicked()
+                {
+                    go_back = true;
+                }
+                let kind_color = match group.kind {
+                    DuplicateKind::Exact => p.green,
+                    DuplicateKind::NearDuplicate => p.teal,
+                    DuplicateKind::SimilarBurst => p.amber,
+                };
+                widgets::pill(ui, group.kind.label(), kind_color);
+                widgets::pill(ui, &format!("相似度 {}%", cand_item.similarity), p.ice);
+                if let Some(pos) = order_pos {
+                    ui.label(
+                        RichText::new(format!("第 {} / {} 组", pos + 1, group_total))
+                            .size(11.5)
+                            .color(p.muted),
+                    );
+                }
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    if widgets::btn_amber(ui, "仅留左侧·清理其余")
+                        .hover_tip("将本组除左侧基准图外的所有照片移入隔离区")
+                        .clicked()
+                    {
+                        quarantine_others = true;
+                    }
+                    if widgets::btn_tinted(ui, "右侧移入回收站", p.red).clicked() {
+                        trash_cand = true;
+                    }
+                    if widgets::btn_secondary(ui, "右侧移入隔离区").clicked() {
+                        quarantine_cand = true;
+                    }
+                    // 同步缩放预设（28px 等高）
+                    if widgets::segment_chip(ui, "200%", (cmp.zoom - 2.0).abs() < 0.08).clicked() {
+                        cmp.zoom = 2.0;
+                    }
+                    if widgets::segment_chip(ui, "100%", (cmp.zoom - 1.0).abs() < 0.05).clicked() {
+                        cmp.reset_view();
+                    }
+                    ui.label(
+                        RichText::new(format!("{}%", (cmp.zoom * 100.0).round() as i32))
+                            .size(11.5)
+                            .monospace()
+                            .color(p.coffee),
+                    );
+                });
+            });
+            ui.min_rect()
+        });
+
+        ui.add_space(10.0);
+
+        // 主体：左右双栏真高清对比画布 + 自动高亮胜出指标
+        let filmstrip_h = 104.0;
+        let canvas_h = (ui.available_height() - filmstrip_h - 14.0).clamp(280.0, 620.0);
+        let img_h = (canvas_h - 104.0).clamp(180.0, 500.0);
+
+        let mut zoom = cmp.zoom;
+        let mut pan = cmp.pan;
+        let base_entry = tab.entry_by_path(&base_item.path).cloned();
+        let cand_entry = tab.entry_by_path(&cand_item.path).cloned();
+
+        let mut pane_rects = Vec::with_capacity(2);
+        let group_nav = order_pos
+            .filter(|_| group_total > 1)
+            .map(|pos| PaneFooterNav::Group {
+                pos,
+                total: group_total,
+            });
+        let cand_nav = (item_count > 1).then_some(PaneFooterNav::Candidate {
+            index: cmp.candidate_index,
+            total: item_count,
+        });
+        ui.columns(2, |columns| {
+            pane_rects.push(hd_compare_pane(
+                &mut columns[0],
+                ComparePaneSpec {
+                    heading: if cmp.base_index == 0 {
+                        "★ 保留基准（算法优选）"
+                    } else {
+                        "★ 保留基准（已手动指定）"
+                    },
+                    accent: p.amber,
+                    item: base_item,
+                    peer: cand_item,
+                    entry: base_entry.as_ref(),
+                    img_h,
+                    allow_set_base: false,
+                    footer_nav: group_nav,
+                },
+                &self.compare_textures,
+                &self.compare_pending,
+                &self.compare_failed,
+                &self.thumb_textures,
+                &mut zoom,
+                &mut pan,
+                &mut hd_requests,
+                &mut jump_to,
+                &mut swap_base,
+                &mut step_group,
+                &mut step_cand,
+            ));
+            pane_rects.push(hd_compare_pane(
+                &mut columns[1],
+                ComparePaneSpec {
+                    heading: if cand_item.exact_match {
+                        "对比候选（字节完全一致）"
+                    } else {
+                        "对比候选图"
+                    },
+                    accent: p.ice,
+                    item: cand_item,
+                    peer: base_item,
+                    entry: cand_entry.as_ref(),
+                    img_h,
+                    allow_set_base: true,
+                    footer_nav: cand_nav,
+                },
+                &self.compare_textures,
+                &self.compare_pending,
+                &self.compare_failed,
+                &self.thumb_textures,
+                &mut zoom,
+                &mut pan,
+                &mut hd_requests,
+                &mut jump_to,
+                &mut swap_base,
+                &mut step_group,
+                &mut step_cand,
+            ));
+        });
+        cmp.zoom = zoom;
+        cmp.pan = pan;
+
+        ui.add_space(10.0);
+
+        // 底部胶片带（Filmstrip）：展示该组全部照片，点谁切谁，不用关窗口！
+        let filmstrip_rect = widgets::card_compact(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("本组全部 {item_count} 张照片"))
+                        .size(11.5)
+                        .strong()
+                        .color(p.text),
+                );
+                ui.label(
+                    RichText::new(format!("优选依据：{}", group.preferred_reason))
+                        .size(10.5)
+                        .color(p.coffee),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(
+                            "滚轮同步缩放 · 拖拽同步平移 · 点击留白/鼠标侧键/Alt+←/Esc 返回",
+                        )
+                        .size(10.5)
+                        .color(p.coffee),
+                    );
+                });
+            });
+            ui.add_space(6.0);
+            ScrollArea::horizontal()
+                .id_salt(("compare-filmstrip", tab.id, cmp.group_index))
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 7.0;
+                        for (idx, item) in group.items.iter().enumerate() {
+                            let is_base = idx == cmp.base_index;
+                            let is_cand = idx == cmp.candidate_index;
+                            let entry = tab.entry_by_path(&item.path);
+                            let thumb_key = entry.map(|e| entry_key(e, THUMB_LARGE_VARIANT));
+                            let tex = thumb_key.and_then(|k| self.thumb_textures.get(&k));
+                            if let (Some(e), Some(k)) = (entry, thumb_key)
+                                && tex.is_none()
+                                && can_thumbnail(e)
+                                && !self.thumb_pending.contains(&k)
+                                && !self.thumb_failed.contains(&k)
+                            {
+                                let orient = e.image.as_ref().map(|i| i.orientation).unwrap_or(1);
+                                thumb_requests.push((k, e.path.clone(), orient));
+                            }
+                            let resp = filmstrip_thumb(ui, item, idx, tex, is_base, is_cand);
+                            if resp.clicked() && !is_base {
+                                cmp.candidate_index = idx;
+                                cmp.reset_view();
+                            }
+                        }
+                    });
+                });
+            ui.min_rect()
+        });
+
+        // 点击工作区边缘/卡片外空白处直接返回查重列表（不误触顶部栏、对比卡或底部胶片条）
+        let workspace_rect = ui.max_rect();
+        if !go_back
+            && !self.modal_open()
+            && ui.ctx().input(|i| i.pointer.primary_clicked())
+            && let Some(pos) = ui.ctx().input(|i| i.pointer.interact_pos())
+            && workspace_rect.contains(pos)
+            && !top_bar_rect.expand(12.0).contains(pos)
+            && !filmstrip_rect.expand(12.0).contains(pos)
+            && !pane_rects.iter().any(|r| r.expand(12.0).contains(pos))
+        {
+            go_back = true;
+        }
+
+        // 发起高清大图解码请求（独立 1600px 通道）
+        for (key, path, orient) in hd_requests {
+            self.request_compare_hd(key, path, orient);
+        }
+        for (key, path, orient) in thumb_requests {
+            if self.thumb_pending.len() < MAX_THUMB_INFLIGHT
+                && !self.thumb_pending.contains(&key)
+                && !self.thumb_failed.contains(&key)
+            {
+                self.thumb_pending.insert(key);
+                self.thumbs.request(ImageJob {
+                    path,
+                    max_size: THUMB_LARGE_SIZE,
+                    orientation: orient,
+                    cache_key: key,
+                });
+            }
+        }
+
+        // 处理动作
+        if go_back {
+            tab.duplicate_compare = None;
+            tab.bump_transition();
+            return;
+        }
+        if swap_base {
+            std::mem::swap(&mut cmp.base_index, &mut cmp.candidate_index);
+            cmp.reset_view();
+        }
+        if step_cand != 0 {
+            cmp.candidate_index =
+                next_candidate_index(item_count, cmp.base_index, cmp.candidate_index, step_cand);
+            cmp.reset_view();
+        }
+        if step_group != 0
+            && let Some(pos) = order_pos
+        {
+            let next_pos = (pos as isize + step_group)
+                .clamp(0, (tab.duplicate_order.len().saturating_sub(1)) as isize)
+                as usize;
+            if let Some(&next_group_idx) = tab.duplicate_order.get(next_pos)
+                && next_group_idx != cmp.group_index
+            {
+                let seq = tab.bump_transition();
+                tab.duplicate_compare = Some(DuplicateCompare::new(next_group_idx, 1, seq));
+                return;
+            }
+        }
+        if quarantine_cand {
+            self.pending_quarantine = Some(QuarantineRequest {
+                tab_id: tab.id,
+                paths: vec![cand_item.path.clone()],
+                total_bytes: cand_item.file_size,
+                title: "移出右侧对比照片到隔离区".to_string(),
+            });
+        } else if trash_cand {
+            self.pending_delete = Some(DeleteRequest {
+                tab_id: tab.id,
+                paths: vec![cand_item.path.clone()],
+                total_bytes: cand_item.file_size,
+                title: "删除右侧对比照片".to_string(),
+                confirm_permanent: false,
+            });
+        } else if quarantine_others {
+            let paths: Vec<PathBuf> = group
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| *idx != cmp.base_index)
+                .map(|(_, i)| i.path.clone())
+                .collect();
+            let bytes: u64 = group
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| *idx != cmp.base_index)
+                .map(|(_, i)| i.file_size)
+                .sum();
+            if !paths.is_empty() {
+                self.pending_quarantine = Some(QuarantineRequest {
+                    tab_id: tab.id,
+                    paths,
+                    total_bytes: bytes,
+                    title: "仅保留左侧基准图，移出本组其余照片".to_string(),
+                });
+            }
+        }
+        if let Some(path) = jump_to {
+            tab.duplicate_compare = None;
+            tab.view = ViewTab::Browse;
+            tab.bump_transition();
+            self.load_selection(tab, &path, true);
+            return;
+        }
+        tab.duplicate_compare = Some(cmp);
+    }
+}
+
+pub(super) fn next_candidate_index(
+    total: usize,
+    base: usize,
+    current: usize,
+    delta: isize,
+) -> usize {
+    if total <= 1 {
+        return 0;
+    }
+    let mut idx = current as isize;
+    for _ in 0..total {
+        idx = (idx + delta).rem_euclid(total as isize);
+        if idx as usize != base {
+            return idx as usize;
+        }
+    }
+    if base == 0 { 1 } else { 0 }
+}
+
+#[derive(Clone, Copy)]
+enum PaneFooterNav {
+    Group { pos: usize, total: usize },
+    Candidate { index: usize, total: usize },
+}
+
+struct ComparePaneSpec<'a> {
+    heading: &'a str,
+    accent: Color32,
+    item: &'a DuplicateItem,
+    peer: &'a DuplicateItem,
+    entry: Option<&'a MediaEntry>,
+    img_h: f32,
+    allow_set_base: bool,
+    footer_nav: Option<PaneFooterNav>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn hd_compare_pane(
+    ui: &mut Ui,
+    spec: ComparePaneSpec<'_>,
+    hd_textures: &std::collections::HashMap<u64, egui::TextureHandle>,
+    hd_pending: &HashSet<u64>,
+    hd_failed: &HashSet<u64>,
+    thumb_textures: &std::collections::HashMap<u64, egui::TextureHandle>,
+    zoom: &mut f32,
+    pan: &mut Vec2,
+    hd_requests: &mut Vec<(u64, PathBuf, u16)>,
+    jump_to: &mut Option<PathBuf>,
+    swap_base: &mut bool,
+    step_group: &mut isize,
+    step_cand: &mut isize,
+) -> Rect {
+    let p = widgets::palette(ui);
+    widgets::card_compact(ui, |ui| {
+        ui.horizontal(|ui| {
+            widgets::pill(ui, spec.heading, spec.accent);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if widgets::btn_ghost(ui, "浏览定位").clicked() {
+                    *jump_to = Some(spec.item.path.clone());
+                }
+                if spec.allow_set_base && widgets::btn_tinted(ui, "设为保留基准", p.amber).clicked()
+                {
+                    *swap_base = true;
+                }
+            });
+        });
+        ui.add_space(6.0);
+
+        // 真高清画布（1600px，支持同步缩放与拖拽平移）
+        let avail_w = ui.available_width().max(180.0);
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(avail_w, spec.img_h), Sense::click_and_drag());
+        ui.painter().rect_filled(rect, 9, p.media_well);
+
+        if response.hovered() {
+            let scroll_y = ui.ctx().input_mut(|i| {
+                let y = i.smooth_scroll_delta.y;
+                if i.smooth_scroll_delta != Vec2::ZERO {
+                    i.smooth_scroll_delta = Vec2::ZERO;
+                }
+                y
+            });
+            if scroll_y.abs() > 0.1 {
+                let factor = (1.0 + scroll_y * 0.0025).clamp(0.78, 1.32);
+                *zoom = (*zoom * factor).clamp(1.0, 6.0);
+                if *zoom <= 1.01 {
+                    *pan = Vec2::ZERO;
+                }
+            }
+        }
+        if response.dragged() && *zoom > 1.01 {
+            *pan += response.drag_delta();
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if response.double_clicked() {
+            if (*zoom - 1.0).abs() < 0.05 {
+                *zoom = 2.0;
+            } else {
+                *zoom = 1.0;
+                *pan = Vec2::ZERO;
+            }
+        }
+
+        let mut is_hd_ready = false;
+        let mut fallback_tex: Option<&egui::TextureHandle> = None;
+        let mut hd_tex: Option<&egui::TextureHandle> = None;
+
+        if let Some(entry) = spec.entry {
+            let hd_key = entry_key(entry, COMPARE_VARIANT);
+            hd_tex = hd_textures.get(&hd_key);
+            is_hd_ready = hd_tex.is_some();
+            if !is_hd_ready
+                && can_thumbnail(entry)
+                && !hd_pending.contains(&hd_key)
+                && !hd_failed.contains(&hd_key)
+            {
+                let orient = entry.image.as_ref().map(|i| i.orientation).unwrap_or(1);
+                hd_requests.push((hd_key, entry.path.clone(), orient));
+            }
+            if !is_hd_ready {
+                let tk = entry_key(entry, THUMB_LARGE_VARIANT);
+                fallback_tex = thumb_textures.get(&tk);
+            }
+        }
+
+        if let Some(tex) = hd_tex.or(fallback_tex) {
+            let ts = tex.size_vec2();
+            let fit_scale = (rect.width() / ts.x.max(1.0)).min(rect.height() / ts.y.max(1.0));
+            let display_size = ts * (fit_scale * *zoom);
+            let max_pan_x = ((display_size.x - rect.width()) * 0.5).max(0.0);
+            let max_pan_y = ((display_size.y - rect.height()) * 0.5).max(0.0);
+            let clamped_pan = Vec2::new(
+                pan.x.clamp(-max_pan_x, max_pan_x),
+                pan.y.clamp(-max_pan_y, max_pan_y),
+            );
+            let fitted = Rect::from_center_size(rect.center() + clamped_pan, display_size);
+            ui.painter().with_clip_rect(rect).image(
+                tex.id(),
+                fitted,
+                Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        } else {
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "正在解码高清预览…",
+                FontId::proportional(12.0),
+                Color32::from_rgb(165, 176, 196),
+            );
+        }
+
+        // 右上角高清状态小标签（区分高清就绪 vs 缩略图加载过渡）
+        let badge_text = if is_hd_ready {
+            format!("HD {}px", COMPARE_MAX)
+        } else {
+            "高清解码中…".to_string()
+        };
+        let badge_w = if is_hd_ready { 74.0 } else { 82.0 };
+        let badge = Rect::from_min_size(
+            rect.right_top() + Vec2::new(-badge_w - 8.0, 8.0),
+            Vec2::new(badge_w, 18.0),
+        );
+        ui.painter()
+            .rect_filled(badge, 6, Color32::from_rgba_unmultiplied(12, 16, 26, 200));
+        ui.painter().text(
+            badge.center(),
+            Align2::CENTER_CENTER,
+            badge_text,
+            FontId::monospace(9.5),
+            if is_hd_ready { p.green } else { p.amber },
+        );
+
+        ui.add_space(7.0);
+
+        // 文件名 + 胜出差异指标条
+        let name = spec
+            .item
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| spec.item.path.display().to_string());
+        ui.add(Label::new(RichText::new(&name).size(12.5).strong().color(p.text)).truncate())
+            .on_hover_text(spec.item.path.display().to_string());
+        ui.add_space(4.0);
+
+        let res_win = spec.item.pixels() > spec.peer.pixels();
+        let sharp_win = spec.item.sharpness > spec.peer.sharpness + 0.015;
+        let size_win = spec.item.file_size > spec.peer.file_size;
+        let score_win = spec.item.preference_score > spec.peer.preference_score + 0.005;
+
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
+            widgets::pill(
+                ui,
+                &format!("{}×{}", spec.item.width, spec.item.height),
+                if res_win { p.green } else { p.muted },
+            );
+            widgets::pill(
+                ui,
+                &format_bytes(spec.item.file_size),
+                if size_win { p.ice } else { p.coffee },
+            );
+            widgets::pill(
+                ui,
+                &format!("锐度 {}%", spec.item.sharpness_percent()),
+                if sharp_win { p.green } else { p.muted },
+            );
+            widgets::pill(
+                ui,
+                &format!("综合 {:.0} 分", spec.item.preference_score * 100.0),
+                if score_win { spec.accent } else { p.muted },
+            );
+            if let Some(nav) = spec.footer_nav {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    match nav {
+                        PaneFooterNav::Group { pos, total } => {
+                            if ui
+                                .add_enabled(
+                                    pos + 1 < total,
+                                    widgets::button_secondary_widget(ui, "下一组"),
+                                )
+                                .hover_tip("切换至下一组 (])")
+                                .clicked()
+                            {
+                                *step_group = 1;
+                            }
+                            if ui
+                                .add_enabled(
+                                    pos > 0,
+                                    widgets::button_secondary_widget(ui, "上一组"),
+                                )
+                                .hover_tip("切换至上一组 ([)")
+                                .clicked()
+                            {
+                                *step_group = -1;
+                            }
+                        }
+                        PaneFooterNav::Candidate { index, total } => {
+                            if widgets::btn_secondary(ui, "下一张 →")
+                                .hover_tip("切换组内下一张候选照片 (→)")
+                                .clicked()
+                            {
+                                *step_cand = 1;
+                            }
+                            ui.label(
+                                RichText::new(format!("对比 {}/{}", index + 1, total))
+                                    .size(11.5)
+                                    .monospace()
+                                    .color(p.text),
+                            );
+                            if widgets::btn_secondary(ui, "← 上一张")
+                                .hover_tip("切换组内上一张候选照片 (←)")
+                                .clicked()
+                            {
+                                *step_cand = -1;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(entry) = spec.entry {
+            let mut meta = Vec::new();
+            if let Some(cam) = entry.camera_label() {
+                meta.push(cam);
+            }
+            if let Some(at) = entry.taken_at() {
+                meta.push(format_friendly_datetime(&at));
+            }
+            if !meta.is_empty() {
+                ui.add_space(3.0);
+                ui.label(RichText::new(meta.join(" · ")).size(10.5).color(p.coffee));
+            }
+        }
+        ui.min_rect()
+    })
+}
+
+fn filmstrip_thumb(
+    ui: &mut Ui,
+    item: &DuplicateItem,
+    index: usize,
+    texture: Option<&egui::TextureHandle>,
+    is_base: bool,
+    is_cand: bool,
+) -> egui::Response {
+    let p = widgets::palette(ui);
+    let size = Vec2::new(82.0, 62.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let border_color = if is_base {
+        p.amber
+    } else if is_cand {
+        p.ice
+    } else if response.hovered() {
+        p.border_strong
+    } else {
+        p.border
+    };
+    ui.painter().rect_filled(rect, 7, p.media_well);
+    if let Some(tex) = texture {
+        let inner = rect.shrink(2.0);
+        let ts = tex.size_vec2();
+        let scale = (inner.width() / ts.x.max(1.0)).min(inner.height() / ts.y.max(1.0));
+        let fitted = Rect::from_center_size(inner.center(), ts * scale);
+        ui.painter().with_clip_rect(inner).image(
+            tex.id(),
+            fitted,
+            Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
+    let tag = if is_base {
+        "基准".to_string()
+    } else if is_cand {
+        "对比中".to_string()
+    } else {
+        format!("#{}", index + 1)
+    };
+    let tag_color = if is_base {
+        p.amber
+    } else if is_cand {
+        p.ice
+    } else {
+        Color32::from_rgb(215, 222, 234)
+    };
+    let tag_rect =
+        Rect::from_min_size(rect.left_top() + Vec2::new(3.0, 3.0), Vec2::new(36.0, 14.0));
+    ui.painter().rect_filled(
+        tag_rect,
+        4,
+        Color32::from_rgba_unmultiplied(10, 14, 22, 205),
+    );
+    ui.painter().text(
+        tag_rect.center(),
+        Align2::CENTER_CENTER,
+        tag,
+        FontId::proportional(9.0),
+        tag_color,
+    );
+    ui.painter().rect_stroke(
+        rect,
+        7,
+        Stroke::new(if is_base || is_cand { 2.0 } else { 1.0 }, border_color),
+        egui::StrokeKind::Inside,
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let name = item
+        .path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    response.hover_tip(format!(
+        "{name}\n{}×{} · {} · 锐度 {}%",
+        item.width,
+        item.height,
+        format_bytes(item.file_size),
+        item.sharpness_percent()
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn duplicate_group_card(
+    ui: &mut Ui,
+    group: &DuplicateGroup,
+    group_idx: usize,
+    display_index: usize,
+    tile_width: f32,
+    tile_height: f32,
+    ctx: &DuplicateRenderCtx<'_>,
+    actions: &mut DuplicateActions,
+) {
+    let p = widgets::palette(ui);
+    let focused_cand = ctx
+        .focused
+        .filter(|(g, _)| *g == group_idx)
+        .map(|(_, idx)| if idx == 0 { 1 } else { idx })
+        .unwrap_or(1);
+
+    widgets::card_compact(ui, |ui| {
+        let kind_color = match group.kind {
+            DuplicateKind::Exact => p.green,
+            DuplicateKind::NearDuplicate => p.teal,
+            DuplicateKind::SimilarBurst => p.amber,
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!("组 #{}", display_index + 1))
+                    .size(14.0)
+                    .strong()
+                    .color(p.text),
+            );
+            widgets::pill(ui, group.kind.label(), kind_color);
+            widgets::pill(ui, &format!("{} 张", group.items.len()), p.coffee);
+            widgets::pill(ui, &format!("相似度 {}%", group.similarity), p.ice);
+            widgets::pill(
+                ui,
+                &format!("可省 {}", format_bytes(group.reclaimable_bytes)),
+                p.amber,
+            );
+            ui.label(
+                RichText::new(&group.preferred_reason)
+                    .size(10.5)
+                    .color(p.coffee),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if widgets::btn_tinted(ui, "仅留优选", p.amber)
+                    .hover_tip("将该组非优选图片安全移入隔离文件夹")
+                    .clicked()
+                {
+                    let non_pref: Vec<PathBuf> =
+                        group.items.iter().skip(1).map(|i| i.path.clone()).collect();
+                    actions.quarantine_group = Some((
+                        non_pref,
+                        group.reclaimable_bytes,
+                        format!("清理相似组 #{} 的非优选照片", display_index + 1),
+                    ));
+                }
+                if widgets::btn_primary(ui, "高清对比")
+                    .hover_tip("切入全幅 1600px 高清对比工作台，可自由切换组内任意照片")
+                    .clicked()
+                {
+                    actions.enter_compare = Some((group_idx, focused_cand));
+                }
+            });
+        });
+
+        ui.add_space(8.0);
+
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(GRID_SPACING, GRID_SPACING);
+            for (rank, item) in group.items.iter().take(GROUP_PREVIEW_LIMIT).enumerate() {
+                let Some(&entry_index) = ctx.entry_index.get(item.path.as_path()) else {
+                    continue;
+                };
+                let entry = &ctx.entries[entry_index];
+                let key = entry_key(entry, THUMB_LARGE_VARIANT);
+                let texture = ctx.textures.get(&key);
+                let is_auto = ctx.auto_preferred.contains(&entry.path);
+                let favorite = ctx.ratings.is_favorite(&entry.path, is_auto);
+                let is_best = rank == 0;
+                let is_focused = ctx.focused == Some((group_idx, rank));
+
+                let (response, star_clicked) = duplicate_item_tile(
+                    ui,
+                    entry,
+                    item,
+                    texture,
+                    is_best,
+                    is_focused,
+                    favorite,
+                    tile_width,
+                    tile_height,
+                );
+                if star_clicked {
+                    actions.star_toggle = Some(entry.path.clone());
+                } else if response.double_clicked() {
+                    actions.enter_compare = Some((group_idx, if rank == 0 { 1 } else { rank }));
+                } else if response.clicked() {
+                    // 单击仅预选高亮，不再突脸弹窗！
+                    actions.focus_item = Some((group_idx, rank));
+                }
+                if ui.is_rect_visible(response.rect) {
+                    if texture.is_some() {
+                        actions.visible_keys.insert(key);
+                    } else if can_thumbnail(entry)
+                        && !ctx.pending.contains(&key)
+                        && !ctx.failed.contains(&key)
+                        && actions.needed.len() < 16
+                    {
+                        let orientation = entry
+                            .image
+                            .as_ref()
+                            .map(|info| info.orientation)
+                            .unwrap_or(1);
+                        actions.needed.push((
+                            key,
+                            entry.path.clone(),
+                            orientation,
+                            THUMB_LARGE_SIZE,
+                        ));
+                    }
+                }
+            }
+        });
+
+        if group.items.len() > GROUP_PREVIEW_LIMIT {
+            ui.add_space(5.0);
+            ui.label(
+                RichText::new(format!(
+                    "另有 {} 张未展开，点击「高清对比」可在底部胶片带浏览全部照片",
+                    group.items.len() - GROUP_PREVIEW_LIMIT
+                ))
+                .size(10.5)
+                .color(p.coffee),
+            );
+        }
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn duplicate_item_tile(
+    ui: &mut Ui,
+    entry: &MediaEntry,
+    item: &DuplicateItem,
+    texture: Option<&egui::TextureHandle>,
+    is_best: bool,
+    is_focused: bool,
+    favorite: bool,
+    width: f32,
+    image_height: f32,
+) -> (egui::Response, bool) {
+    let p = widgets::palette(ui);
+    let total_height = image_height + 42.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, total_height), Sense::click());
+    let mut star_clicked = false;
+
+    if ui.is_rect_visible(rect) {
+        let hovered = response.hovered();
+        let bg = if is_focused {
+            widgets::color_soft(p.ice, if p.dark { 26 } else { 18 })
+        } else if is_best {
+            widgets::color_soft(p.amber, if p.dark { 20 } else { 14 })
+        } else if hovered {
+            p.surface_hover
+        } else {
+            p.surface_soft
+        };
+        let border = if is_focused {
+            p.ice
+        } else if is_best {
+            widgets::color_soft(p.amber, 165)
+        } else if hovered {
+            p.border_strong
+        } else {
+            p.border
+        };
+        ui.painter().rect_filled(rect, 9, bg);
+
+        let image_rect = Rect::from_min_size(
+            rect.min + Vec2::new(3.0, 3.0),
+            Vec2::new((width - 6.0).max(8.0), (image_height - 4.0).max(8.0)),
+        );
+        ui.painter().rect_filled(image_rect, 7, p.media_well);
+        if let Some(tex) = texture {
+            let ts = tex.size_vec2();
+            let scale =
+                (image_rect.width() / ts.x.max(1.0)).min(image_rect.height() / ts.y.max(1.0));
+            let fitted = Rect::from_center_size(image_rect.center(), ts * scale);
+            ui.painter().with_clip_rect(image_rect).image(
+                tex.id(),
+                fitted,
+                Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+
+        let badge_text = if is_best {
+            "★ 优选".to_string()
+        } else if item.exact_match {
+            "100% 一致".to_string()
+        } else {
+            format!("{}%", item.similarity)
+        };
+        let badge_color = if is_best {
+            p.amber
+        } else if item.exact_match {
+            p.green
+        } else {
+            p.ice
+        };
+        let badge_w = if is_best {
+            48.0
+        } else if item.exact_match {
+            58.0
+        } else {
+            36.0
+        };
+        let badge = Rect::from_min_size(
+            image_rect.left_top() + Vec2::new(5.0, 5.0),
+            Vec2::new(badge_w, 17.0),
+        );
+        ui.painter()
+            .rect_filled(badge, 6, Color32::from_rgba_unmultiplied(12, 16, 24, 205));
+        ui.painter().text(
+            badge.center(),
+            Align2::CENTER_CENTER,
+            badge_text,
+            FontId::proportional(9.5),
+            badge_color,
+        );
+
+        let star_rect = Rect::from_center_size(
+            image_rect.right_top() + Vec2::new(-14.0, 14.0),
+            Vec2::splat(22.0),
+        );
+        let star_hovered = response
+            .hover_pos()
+            .is_some_and(|pos| star_rect.contains(pos));
+        if favorite || hovered {
+            ui.painter().circle_filled(
+                star_rect.center(),
+                10.0,
+                Color32::from_rgba_unmultiplied(12, 16, 24, 185),
+            );
+            ui.painter().text(
+                star_rect.center(),
+                Align2::CENTER_CENTER,
+                "★",
+                FontId::proportional(13.0),
+                if favorite {
+                    p.amber
+                } else {
+                    Color32::from_rgb(175, 184, 198)
+                },
+            );
+            star_clicked = star_hovered
+                && response.clicked()
+                && response
+                    .interact_pointer_pos()
+                    .is_some_and(|pos| star_rect.contains(pos));
+        }
+
+        let name_clip = Rect::from_min_max(
+            egui::pos2(rect.left() + 6.0, image_rect.bottom() + 2.0),
+            egui::pos2(rect.right() - 6.0, image_rect.bottom() + 20.0),
+        );
+        ui.painter().with_clip_rect(name_clip).text(
+            egui::pos2(name_clip.left(), name_clip.center().y),
+            Align2::LEFT_CENTER,
+            &entry.name,
+            FontId::proportional(11.0),
+            p.text,
+        );
+
+        let metrics_clip = Rect::from_min_max(
+            egui::pos2(rect.left() + 6.0, image_rect.bottom() + 20.0),
+            egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
+        );
+        let metrics = format!(
+            "{}×{} · {} · 锐{}%",
+            item.width,
+            item.height,
+            format_bytes(item.file_size),
+            item.sharpness_percent()
+        );
+        ui.painter().with_clip_rect(metrics_clip).text(
+            egui::pos2(metrics_clip.left(), metrics_clip.center().y),
+            Align2::LEFT_CENTER,
+            metrics,
+            FontId::monospace(9.5),
+            p.coffee,
+        );
+
+        ui.painter().rect_stroke(
+            rect,
+            9,
+            Stroke::new(if is_focused || is_best { 1.5 } else { 1.0 }, border),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let response = response.hover_tip(format!(
+        "{}\n{}×{} · {} · 锐度 {}% · 综合 {:.0} 分\n单击预选 · 双击进入高清对比台",
+        entry.name,
+        item.width,
+        item.height,
+        format_bytes(item.file_size),
+        item.sharpness_percent(),
+        item.preference_score * 100.0
+    ));
+    (response, star_clicked)
+}

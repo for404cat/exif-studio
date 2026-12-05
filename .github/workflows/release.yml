@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read version from Cargo.toml
+        id: version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $version"
+      - name: Verify tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.artifact }}
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: windows-x86_64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            artifact: linux-x86_64
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libxkbcommon-dev libwayland-dev libx11-dev \
+            libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "${{ needs.meta.outputs.version }}"
+          $name = "exif-studio-v$version-x86_64-windows"
+          New-Item -ItemType Directory -Path $name -Force | Out-Null
+          Copy-Item -Path "target/${{ matrix.target }}/release/exif-studio.exe" -Destination "$name/"
+          Copy-Item -Path README.md, README.en.md, LICENSE, CHANGELOG.md -Destination "$name/"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zipPath = Join-Path (Get-Location) "$name.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            (Resolve-Path $name).Path,
+            $zipPath,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $true
+          )
+          $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Set-Content "$name.zip.sha256" -Encoding ascii
+          Get-Content "$name.zip.sha256"
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          version="${{ needs.meta.outputs.version }}"
+          name="exif-studio-v$version-x86_64-linux"
+          mkdir -p "$name"
+          cp "target/${{ matrix.target }}/release/exif-studio" "$name/"
+          cp README.md README.en.md CHANGELOG.md LICENSE "$name/"
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          cat "$name.tar.gz.sha256"
+          file "$name/exif-studio"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.artifact }}
+          path: |
+            exif-studio-v*.zip
+            exif-studio-v*.tar.gz
+            exif-studio-v*.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [meta, build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Combine checksums
+        run: |
+          cd dist
+          cat *.sha256 | tee SHA256SUMS.txt
+          rm -f *.sha256
+          ls -lh
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          append_body: |
+            ## 下载说明
+
+            - **Windows 10/11 x64**：解压 zip，直接运行 `exif-studio.exe`。不需要安装，不需要运行库。
+            - **Linux x64**：解压 tar.gz 后执行 `./exif-studio`。需要 glibc 2.35 及以上（Ubuntu 22.04 / Debian 12 / Fedora 36 或更新），以及 X11 或 Wayland 桌面。除 glibc 外没有硬链接的图形库依赖，X11/Wayland/GL 在运行时加载。
+
+            Linux 还需要中文字体（Noto Sans CJK、文泉驿等）；文件选择器依赖 xdg-desktop-portal 或桌面环境自带的目录选择能力。
+
+            每个压缩包都有对应的 `.sha256`，合并清单见 `SHA256SUMS.txt`。

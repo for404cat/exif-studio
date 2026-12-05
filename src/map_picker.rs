@@ -1,0 +1,1518 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, Align, Align2, Color32, ColorImage, CornerRadius, FontId, Frame, Id, Key, Layout, Margin,
+    Modifiers, Order, PointerButton, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextEdit,
+    TextureHandle, TextureOptions, Ui, Vec2,
+};
+
+use crate::settings::ThemeMode;
+use crate::widgets;
+
+const TILE_SIZE: f64 = 256.0;
+const MIN_ZOOM: f64 = 2.0;
+const MAX_ZOOM: f64 = 18.0;
+const MAX_TILE_TEXTURES: usize = 220;
+const MAX_TILE_UPLOADS_PER_FRAME: usize = 8;
+const MAX_QUEUE_LEN: usize = 48;
+const USER_AGENT: &str =
+    "ExifStudio/0.1 (local EXIF workbench; +https://github.com/for404cat/exif-studio)";
+
+/// 地图视觉样式：100% 免费免 Key 公共瓦片源，深色默认「黑金道路」（致敬 Cellular-Z GOLDEN），浅色默认「晨露」。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MapStyle {
+    GoldenDark,
+    ArcGisDark,
+    ArcGisLight,
+    OsmStandard,
+    ArcGisImagery,
+}
+
+impl MapStyle {
+    pub fn default_for(theme: ThemeMode) -> Self {
+        match theme {
+            ThemeMode::Dark => Self::GoldenDark,
+            ThemeMode::Light => Self::ArcGisLight,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::GoldenDark => "黑金",
+            Self::ArcGisDark => "夜露",
+            Self::ArcGisLight => "晨露",
+            Self::OsmStandard => "详图",
+            Self::ArcGisImagery => "卫星",
+        }
+    }
+
+    pub fn tooltip(self) -> &'static str {
+        match self {
+            Self::GoldenDark => {
+                "深碳夜蓝 + 暖金主干道（Cellular-Z 黑金道路风，基于 OpenStreetMap）"
+            }
+            Self::ArcGisDark => "Esri ArcGIS 极简暗灰底图（零杂讯建筑与道路）",
+            Self::ArcGisLight => "Esri ArcGIS 极简浅灰底图（适配浅色晨露模式）",
+            Self::OsmStandard => "OpenStreetMap 原色详图（含完整中文路名与地标）",
+            Self::ArcGisImagery => "Esri World Imagery 高清卫星航拍图",
+        }
+    }
+
+    /// 磁盘缓存子目录：GoldenDark 与 OsmStandard 共用 OSM 原始瓦片，切换零重复下载。
+    fn raw_cache_bucket(self) -> &'static str {
+        match self {
+            Self::GoldenDark | Self::OsmStandard => "osm_standard",
+            Self::ArcGisDark => "arcgis_dark_gray",
+            Self::ArcGisLight => "arcgis_light_gray",
+            Self::ArcGisImagery => "arcgis_imagery",
+        }
+    }
+
+    fn tile_url(self, z: u8, x: u32, y: u32) -> String {
+        match self {
+            Self::GoldenDark | Self::OsmStandard => {
+                format!("https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+            }
+            // 注意：ArcGIS MapServer 瓦片路径顺序为 /{z}/{y}/{x}
+            Self::ArcGisDark => format!(
+                "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+            ),
+            Self::ArcGisLight => format!(
+                "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+            ),
+            Self::ArcGisImagery => format!(
+                "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            ),
+        }
+    }
+
+    fn bg_fill(self) -> Color32 {
+        match self {
+            Self::GoldenDark => Color32::from_rgb(20, 28, 42),
+            Self::ArcGisDark => Color32::from_rgb(28, 30, 34),
+            Self::ArcGisLight => Color32::from_rgb(235, 239, 245),
+            Self::OsmStandard => Color32::from_rgb(228, 235, 238),
+            Self::ArcGisImagery => Color32::from_rgb(16, 22, 32),
+        }
+    }
+
+    fn grid_color(self) -> Color32 {
+        match self {
+            Self::GoldenDark => Color32::from_rgba_unmultiplied(158, 125, 96, 28),
+            Self::ArcGisDark | Self::ArcGisImagery => {
+                Color32::from_rgba_unmultiplied(120, 145, 185, 24)
+            }
+            Self::ArcGisLight | Self::OsmStandard => {
+                Color32::from_rgba_unmultiplied(110, 128, 156, 32)
+            }
+        }
+    }
+
+    pub const ALL: [Self; 5] = [
+        Self::GoldenDark,
+        Self::ArcGisDark,
+        Self::ArcGisLight,
+        Self::OsmStandard,
+        Self::ArcGisImagery,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct TileKey {
+    style: MapStyle,
+    z: u8,
+    x: u32,
+    y: u32,
+}
+
+struct TileResult {
+    key: TileKey,
+    image: Result<ColorImage, String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GeoHit {
+    pub display_name: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// 地图视口与选点状态（同时服务于内嵌预览与全屏地图选点）。
+#[derive(Clone, Debug)]
+pub struct MapViewState {
+    pub center_lat: f64,
+    pub center_lon: f64,
+    pub zoom: f64,
+    pub marker: Option<(f64, f64)>,
+    pub style: MapStyle,
+    pub style_user_chosen: bool,
+    pub search_query: String,
+    pub search_hits: Vec<GeoHit>,
+    pub search_busy: bool,
+    pub search_error: Option<String>,
+    pub last_synced_marker: Option<(f64, f64)>,
+}
+
+impl Default for MapViewState {
+    fn default() -> Self {
+        Self {
+            // 默认落在东亚核心城市视角，用户选点或已有 GPS 会自动居中
+            center_lat: 31.2304,
+            center_lon: 121.4737,
+            zoom: 11.0,
+            marker: None,
+            style: MapStyle::GoldenDark,
+            style_user_chosen: false,
+            search_query: String::new(),
+            search_hits: Vec::new(),
+            search_busy: false,
+            search_error: None,
+            last_synced_marker: None,
+        }
+    }
+}
+
+impl MapViewState {
+    pub fn sync_external_coord(&mut self, coord: Option<(f64, f64)>, theme: ThemeMode) {
+        if !self.style_user_chosen {
+            self.style = MapStyle::default_for(theme);
+        }
+        if coord != self.last_synced_marker {
+            self.last_synced_marker = coord;
+            self.marker = coord;
+            if let Some((lat, lon)) = coord {
+                self.center_lat = lat.clamp(-85.0, 85.0);
+                self.center_lon = normalize_lon(lon);
+                if self.zoom < 11.0 {
+                    self.zoom = 13.0;
+                }
+            }
+        }
+    }
+
+    pub fn jump_to(&mut self, lat: f64, lon: f64, zoom: Option<f64>) {
+        let lat = lat.clamp(-85.0, 85.0);
+        let lon = normalize_lon(lon);
+        self.center_lat = lat;
+        self.center_lon = lon;
+        self.marker = Some((lat, lon));
+        self.last_synced_marker = Some((lat, lon));
+        if let Some(z) = zoom {
+            self.zoom = z.clamp(MIN_ZOOM, MAX_ZOOM);
+        }
+    }
+}
+
+/// 全屏地图选点弹窗的目标回填位置。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MapPickerTarget {
+    SingleEdit { tab_id: u64 },
+    BatchEdit { tab_id: u64 },
+}
+
+pub struct MapPickerModal {
+    pub target: MapPickerTarget,
+    pub state: MapViewState,
+    pub opened_at_seq: u64,
+}
+
+/// 异步在线开源地图瓦片 + Nominatim 地理编码服务。
+pub struct MapService {
+    cache_root: Arc<Mutex<PathBuf>>,
+    queue: Arc<(Mutex<VecDeque<TileKey>>, Condvar)>,
+    tile_rx: Receiver<TileResult>,
+    textures: HashMap<TileKey, TextureHandle>,
+    lru: VecDeque<TileKey>,
+    pending: HashSet<TileKey>,
+    failed: HashMap<TileKey, Instant>,
+    ready: VecDeque<(TileKey, ColorImage)>,
+    pub last_network_error: Option<String>,
+    geocode_tx: Sender<Result<Vec<GeoHit>, String>>,
+    geocode_rx: Receiver<Result<Vec<GeoHit>, String>>,
+}
+
+impl MapService {
+    pub fn new(cache_root: PathBuf) -> Self {
+        let cache_root = Arc::new(Mutex::new(cache_root));
+        let queue: Arc<(Mutex<VecDeque<TileKey>>, Condvar)> =
+            Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
+        let (tile_tx, tile_rx) = mpsc::channel();
+        let (geocode_tx, geocode_rx) = mpsc::channel();
+
+        for idx in 0..4 {
+            let q = queue.clone();
+            let tx = tile_tx.clone();
+            let root = cache_root.clone();
+            let _ = std::thread::Builder::new()
+                .name(format!("exif-map-tile-{idx}"))
+                .spawn(move || tile_worker_loop(q, root, tx));
+        }
+
+        Self {
+            cache_root,
+            queue,
+            tile_rx,
+            textures: HashMap::new(),
+            lru: VecDeque::new(),
+            pending: HashSet::new(),
+            failed: HashMap::new(),
+            ready: VecDeque::new(),
+            last_network_error: None,
+            geocode_tx,
+            geocode_rx,
+        }
+    }
+
+    pub fn set_cache_root(&mut self, cache_root: PathBuf) {
+        if let Ok(mut guard) = self.cache_root.lock() {
+            *guard = cache_root;
+        }
+    }
+
+    pub fn has_inflight(&self) -> bool {
+        !self.pending.is_empty() || !self.ready.is_empty()
+    }
+
+    pub fn poll(&mut self, ctx: &egui::Context) -> Option<Result<Vec<GeoHit>, String>> {
+        while let Ok(msg) = self.tile_rx.try_recv() {
+            self.pending.remove(&msg.key);
+            match msg.image {
+                Ok(img) => {
+                    self.failed.remove(&msg.key);
+                    self.last_network_error = None;
+                    self.ready.push_back((msg.key, img));
+                }
+                Err(err) => {
+                    self.failed.insert(msg.key, Instant::now());
+                    self.last_network_error = Some(err);
+                }
+            }
+        }
+
+        let mut uploaded = 0;
+        while uploaded < MAX_TILE_UPLOADS_PER_FRAME
+            && let Some((key, img)) = self.ready.pop_front()
+        {
+            let name = format!("map-{:?}-{}-{}-{}", key.style, key.z, key.x, key.y);
+            let handle = ctx.load_texture(name, img, TextureOptions::LINEAR);
+            self.textures.insert(key, handle);
+            self.touch_lru(key);
+            uploaded += 1;
+        }
+        if uploaded > 0 || !self.ready.is_empty() {
+            ctx.request_repaint();
+        }
+
+        let mut geo_out = None;
+        while let Ok(res) = self.geocode_rx.try_recv() {
+            geo_out = Some(res);
+        }
+        if geo_out.is_some() {
+            ctx.request_repaint();
+        }
+        geo_out
+    }
+
+    pub fn start_search(&mut self, query: String) {
+        let tx = self.geocode_tx.clone();
+        let _ = std::thread::Builder::new()
+            .name("exif-map-geocode".to_string())
+            .spawn(move || {
+                let res = geocode_nominatim(&query);
+                let _ = tx.send(res);
+            });
+    }
+
+    fn request_tile(&mut self, key: TileKey) {
+        if self.textures.contains_key(&key) || self.pending.contains(&key) {
+            return;
+        }
+        if let Some(failed_at) = self.failed.get(&key)
+            && failed_at.elapsed() < Duration::from_secs(25)
+        {
+            return;
+        }
+        self.pending.insert(key);
+        let (lock, cvar) = &*self.queue;
+        if let Ok(mut q) = lock.lock() {
+            if q.len() >= MAX_QUEUE_LEN
+                && let Some(dropped) = q.pop_front()
+            {
+                self.pending.remove(&dropped);
+            }
+            q.push_back(key);
+            cvar.notify_one();
+        }
+    }
+
+    fn get_texture(&mut self, key: TileKey) -> Option<&TextureHandle> {
+        if self.textures.contains_key(&key) {
+            self.touch_lru(key);
+            return self.textures.get(&key);
+        }
+        self.request_tile(key);
+        None
+    }
+
+    fn touch_lru(&mut self, key: TileKey) {
+        self.lru.retain(|k| *k != key);
+        self.lru.push_back(key);
+        while self.lru.len() > MAX_TILE_TEXTURES {
+            if let Some(oldest) = self.lru.pop_front() {
+                self.textures.remove(&oldest);
+            }
+        }
+    }
+}
+
+fn tile_worker_loop(
+    queue: Arc<(Mutex<VecDeque<TileKey>>, Condvar)>,
+    cache_root: Arc<Mutex<PathBuf>>,
+    tx: Sender<TileResult>,
+) {
+    loop {
+        let key = {
+            let (lock, cvar) = &*queue;
+            let Ok(mut guard) = lock.lock() else {
+                return;
+            };
+            while guard.is_empty() {
+                match cvar.wait(guard) {
+                    Ok(g) => guard = g,
+                    Err(_) => return,
+                }
+            }
+            // LIFO：优先加载最新视口中的瓦片，拖拽缩放不积压过期请求
+            guard.pop_back()
+        };
+        let Some(key) = key else {
+            continue;
+        };
+        let root = cache_root
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| std::env::temp_dir());
+        let image = fetch_and_decode_tile(&root, key);
+        if tx.send(TileResult { key, image }).is_err() {
+            return;
+        }
+    }
+}
+
+fn parse_https_url(url: &str) -> Result<(bool, String, u16, String), String> {
+    let (https, rest) = if let Some(r) = url.strip_prefix("https://") {
+        (true, r)
+    } else if let Some(r) = url.strip_prefix("http://") {
+        (false, r)
+    } else {
+        return Err("仅支持 HTTP/HTTPS 瓦片地址".to_string());
+    };
+    let (authority, path) = match rest.find('/') {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, "/"),
+    };
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => {
+            let port = p.parse::<u16>().map_err(|_| "端口无效".to_string())?;
+            (h.to_string(), port)
+        }
+        _ => (authority.to_string(), if https { 443 } else { 80 }),
+    };
+    Ok((https, host, port, path.to_string()))
+}
+
+#[cfg(target_os = "windows")]
+fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    use std::ffi::c_void;
+    use windows::Win32::Networking::WinHttp::{
+        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER,
+        WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
+        WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData,
+        WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
+    };
+    use windows::core::{PCWSTR, w};
+
+    struct WinHttpHandle(*mut c_void);
+    impl Drop for WinHttpHandle {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    let _ = WinHttpCloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let (https, host, port, path) = parse_https_url(url)?;
+    let ua = to_wide(USER_AGENT);
+    let host_w = to_wide(&host);
+    let path_w = to_wide(&path);
+
+    unsafe {
+        let session = WinHttpOpen(
+            PCWSTR(ua.as_ptr()),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        );
+        if session.is_null() {
+            return Err("WinHTTP 会话初始化失败".to_string());
+        }
+        let _session_guard = WinHttpHandle(session);
+        let _ = WinHttpSetTimeouts(session, 5000, 6000, 6000, 9000);
+
+        let connect = WinHttpConnect(session, PCWSTR(host_w.as_ptr()), port, 0);
+        if connect.is_null() {
+            return Err(format!("无法连接 {host}"));
+        }
+        let _connect_guard = WinHttpHandle(connect);
+
+        let flags = if https {
+            WINHTTP_FLAG_SECURE
+        } else {
+            Default::default()
+        };
+        let request = WinHttpOpenRequest(
+            connect,
+            w!("GET"),
+            PCWSTR(path_w.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            std::ptr::null(),
+            flags,
+        );
+        if request.is_null() {
+            return Err("创建 HTTP 请求失败".to_string());
+        }
+        let _req_guard = WinHttpHandle(request);
+
+        WinHttpSendRequest(request, None, None, 0, 0, 0)
+            .map_err(|e| format!("网络请求失败：{e}"))?;
+        WinHttpReceiveResponse(request, std::ptr::null_mut())
+            .map_err(|e| format!("等待服务器响应失败：{e}"))?;
+
+        let mut status: u32 = 0;
+        let mut status_len = std::mem::size_of::<u32>() as u32;
+        let _ = WinHttpQueryHeaders(
+            request,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            PCWSTR::null(),
+            Some((&mut status as *mut u32).cast()),
+            &mut status_len,
+            std::ptr::null_mut(),
+        );
+        if status != 0 && !(200..300).contains(&status) {
+            return Err(format!("服务器返回 HTTP {status}"));
+        }
+
+        let mut out = Vec::new();
+        loop {
+            let mut avail: u32 = 0;
+            WinHttpQueryDataAvailable(request, &mut avail)
+                .map_err(|e| format!("读取响应长度失败：{e}"))?;
+            if avail == 0 {
+                break;
+            }
+            if out.len() + avail as usize > 4 * 1024 * 1024 {
+                return Err("响应体积超出上限".to_string());
+            }
+            let start = out.len();
+            out.resize(start + avail as usize, 0);
+            let mut read: u32 = 0;
+            WinHttpReadData(request, out[start..].as_mut_ptr().cast(), avail, &mut read)
+                .map_err(|e| format!("读取响应数据失败：{e}"))?;
+            out.truncate(start + read as usize);
+            if read == 0 {
+                break;
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let _ = parse_https_url(url)?;
+    let output = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "9", "-A", USER_AGENT, url])
+        .output()
+        .map_err(|e| format!("调用 curl 失败：{e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "网络请求失败（HTTP 状态异常）：{}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(output.stdout)
+}
+
+fn fetch_and_decode_tile(cache_root: &Path, key: TileKey) -> Result<ColorImage, String> {
+    let disk_path = cache_root
+        .join("map_tiles")
+        .join(key.style.raw_cache_bucket())
+        .join(key.z.to_string())
+        .join(key.x.to_string())
+        .join(format!("{}.png", key.y));
+
+    let bytes = if let Ok(cached) = fs::read(&disk_path)
+        && !cached.is_empty()
+    {
+        cached
+    } else {
+        let url = key.style.tile_url(key.z, key.x, key.y);
+        let data = http_get_bytes(&url)?;
+        if let Some(parent) = disk_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let tmp = disk_path.with_extension("png.tmp");
+        if fs::write(&tmp, &data).is_ok() {
+            let _ = fs::rename(&tmp, &disk_path);
+        }
+        data
+    };
+
+    let decoded = image::load_from_memory(&bytes)
+        .map_err(|e| format!("瓦片解码失败：{e}"))?
+        .to_rgba8();
+    let (w, h) = decoded.dimensions();
+    let mut pixels = decoded.into_raw();
+    if key.style == MapStyle::GoldenDark {
+        apply_golden_dark_lut(&mut pixels);
+    }
+    Ok(ColorImage::from_rgba_unmultiplied(
+        [w as usize, h as usize],
+        &pixels,
+    ))
+}
+
+/// 基于 OpenStreetMap 原色瓦片实时平滑着色的 Cellular-Z「GOLDEN」黑金道路风格：
+/// 深海夜蓝水系 (#162237) × 深碳灰陆地 (#252A33) × 暖金棕主干道 (#9E7D60 → #DFAA6B) × 暖米金路名。
+fn apply_golden_dark_lut(rgba: &mut [u8]) {
+    for px in rgba.chunks_exact_mut(4) {
+        let rf = px[0] as f32 / 255.0;
+        let gf = px[1] as f32 / 255.0;
+        let bf = px[2] as f32 / 255.0;
+        let luma = 0.299 * rf + 0.587 * gf + 0.114 * bf;
+        let mx = rf.max(gf).max(bf);
+        let mn = rf.min(gf).min(bf);
+        let sat = (mx - mn) / mx.max(1e-5);
+
+        // 基础暗化陆地与建筑块
+        let inv = 1.0 - luma;
+        let land_t = smoothstep(0.0, 0.45, inv);
+        let mut nr = lerp(0.145, 0.235, land_t);
+        let mut ng = lerp(0.160, 0.240, land_t);
+        let mut nb = lerp(0.195, 0.255, land_t);
+
+        // 柔和白色次干道
+        let w_road = smoothstep(0.93, 0.99, luma) * (1.0 - smoothstep(0.03, 0.10, sat));
+        nr = lerp(nr, 0.36, w_road);
+        ng = lerp(ng, 0.31, w_road);
+        nb = lerp(nb, 0.25, w_road);
+
+        // 水系（蓝色高于红色且中等以上亮度）→ 深海夜蓝
+        let w_water = smoothstep(0.05, 0.14, bf - rf) * smoothstep(0.45, 0.72, luma);
+        nr = lerp(nr, 0.088, w_water);
+        ng = lerp(ng, 0.135, w_water);
+        nb = lerp(nb, 0.215, w_water);
+
+        // 绿地/公园 → 克制深冷灰绿
+        let w_green =
+            smoothstep(0.025, 0.09, gf - rf) * smoothstep(0.02, 0.08, gf - bf) * (1.0 - w_water);
+        nr = lerp(nr, 0.132, w_green);
+        ng = lerp(ng, 0.168, w_green);
+        nb = lerp(nb, 0.175, w_green);
+
+        // 橙黄/红主干道与高速 → 暖金棕 ~ 琥珀金
+        let warm_excess = rf - bf;
+        let w_highway = smoothstep(0.08, 0.24, warm_excess)
+            * smoothstep(0.42, 0.72, luma)
+            * smoothstep(0.12, 0.30, sat);
+        let hi_t = smoothstep(0.16, 0.45, warm_excess);
+        nr = lerp(nr, lerp(0.58, 0.86, hi_t), w_highway);
+        ng = lerp(ng, lerp(0.46, 0.66, hi_t), w_highway);
+        nb = lerp(nb, lerp(0.34, 0.42, hi_t), w_highway);
+
+        // 深色文字标注 → 清晰柔暖米金（平滑抗锯齿）
+        let w_ink = smoothstep(0.46, 0.14, luma) * (1.0 - w_water * 0.45);
+        nr = lerp(nr, 0.88, w_ink);
+        ng = lerp(ng, 0.74, w_ink);
+        nb = lerp(nb, 0.54, w_ink);
+
+        px[0] = (nr.clamp(0.0, 1.0) * 255.0).round() as u8;
+        px[1] = (ng.clamp(0.0, 1.0) * 255.0).round() as u8;
+        px[2] = (nb.clamp(0.0, 1.0) * 255.0).round() as u8;
+    }
+}
+
+#[inline]
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[inline]
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+fn geocode_nominatim(query: &str) -> Result<Vec<GeoHit>, String> {
+    let encoded = percent_encode(query.trim());
+    let url = format!(
+        "https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=zh-CN,en&q={encoded}"
+    );
+    let data = http_get_bytes(&url)?;
+    let body = String::from_utf8(data).map_err(|e| format!("搜索响应编码异常：{e}"))?;
+    let raw: Vec<serde_json::Value> =
+        serde_json::from_str(&body).map_err(|e| format!("搜索结果解析失败：{e}"))?;
+    let mut hits = Vec::new();
+    for item in raw {
+        let Some(name) = item.get("display_name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let lat = item
+            .get("lat")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok());
+        let lon = item
+            .get("lon")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok());
+        if let (Some(lat), Some(lon)) = (lat, lon) {
+            hits.push(GeoHit {
+                display_name: name.to_string(),
+                lat,
+                lon,
+            });
+        }
+    }
+    Ok(hits)
+}
+
+fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else if b == b' ' {
+            out.push_str("%20");
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// 解析直接输入的「纬度, 经度」坐标字符串。
+pub fn parse_direct_lat_lon(input: &str) -> Option<(f64, f64)> {
+    let cleaned = input.trim().replace(['，', ';'], ",");
+    let parts: Vec<&str> = if cleaned.contains(',') {
+        cleaned.split(',').collect()
+    } else {
+        cleaned.split_whitespace().collect()
+    };
+    if parts.len() != 2 {
+        return None;
+    }
+    let lat: f64 = parts[0].trim().parse().ok()?;
+    let lon: f64 = parts[1].trim().parse().ok()?;
+    if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
+        Some((lat, lon))
+    } else {
+        None
+    }
+}
+
+pub fn normalize_lon(lon: f64) -> f64 {
+    let mut v = (lon + 180.0).rem_euclid(360.0) - 180.0;
+    if v == -180.0 && lon > 0.0 {
+        v = 180.0;
+    }
+    v
+}
+
+/// Web Mercator (EPSG:3857) 经纬度 → 世界像素坐标。
+pub fn lat_lon_to_world(lat: f64, lon: f64, zoom: f64) -> (f64, f64) {
+    let scale = TILE_SIZE * 2.0_f64.powf(zoom);
+    let x = ((normalize_lon(lon) + 180.0) / 360.0) * scale;
+    let lat_rad = lat.clamp(-85.05112878, 85.05112878).to_radians();
+    let y = (1.0 - (lat_rad.tan() + 1.0 / lat_rad.cos()).ln() / std::f64::consts::PI) * 0.5 * scale;
+    (x, y)
+}
+
+/// Web Mercator (EPSG:3857) 世界像素坐标 → 经纬度。
+pub fn world_to_lat_lon(wx: f64, wy: f64, zoom: f64) -> (f64, f64) {
+    let scale = TILE_SIZE * 2.0_f64.powf(zoom);
+    let lon = normalize_lon((wx / scale) * 360.0 - 180.0);
+    let n = std::f64::consts::PI - 2.0 * std::f64::consts::PI * (wy / scale).clamp(0.0, 1.0);
+    let lat = n
+        .sinh()
+        .atan()
+        .to_degrees()
+        .clamp(-85.05112878, 85.05112878);
+    (lat, lon)
+}
+
+pub struct MapCanvasOutcome {
+    pub picked: Option<(f64, f64)>,
+    pub open_fullscreen: bool,
+}
+
+/// 渲染交互式开源地图画布（可用于表单内嵌预览，也可用于全屏选点弹窗）。
+pub fn render_map_canvas(
+    ui: &mut Ui,
+    service: &mut MapService,
+    state: &mut MapViewState,
+    height: f32,
+    show_expand_btn: bool,
+) -> MapCanvasOutcome {
+    let p = widgets::palette(ui);
+    let width = ui.available_width().max(200.0);
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width, height), Sense::click_and_drag());
+
+    let mut picked = None;
+    let mut open_fullscreen = false;
+    let mut zoom_delta_btn: f64 = 0.0;
+    let mut recenter_marker = false;
+
+    // 1. 滚轮以指针为中心缩放，并消费滚轮事件彻底阻止滚动穿透（Scroll Chaining）到外层 ScrollArea
+    if response.hovered() {
+        let scroll_y = ui.ctx().input_mut(|i| {
+            let y = i.smooth_scroll_delta.y;
+            if i.smooth_scroll_delta != Vec2::ZERO {
+                i.smooth_scroll_delta = Vec2::ZERO;
+            }
+            y
+        });
+        if scroll_y.abs() > 0.2 {
+            let old_zoom = state.zoom;
+            let new_zoom = (old_zoom + (scroll_y as f64) * 0.0065).clamp(MIN_ZOOM, MAX_ZOOM);
+            if (new_zoom - old_zoom).abs() > 1e-4 {
+                if let Some(pointer) = response.hover_pos() {
+                    let (cx, cy) = lat_lon_to_world(state.center_lat, state.center_lon, old_zoom);
+                    let dx = (pointer.x - rect.center().x) as f64;
+                    let dy = (pointer.y - rect.center().y) as f64;
+                    let (plat, plon) = world_to_lat_lon(cx + dx, cy + dy, old_zoom);
+                    let (nx, ny) = lat_lon_to_world(plat, plon, new_zoom);
+                    let (nlat, nlon) = world_to_lat_lon(nx - dx, ny - dy, new_zoom);
+                    state.center_lat = nlat;
+                    state.center_lon = nlon;
+                }
+                state.zoom = new_zoom;
+            }
+        }
+    }
+
+    // 2. 左键拖拽平移地图
+    if response.dragged_by(PointerButton::Primary) {
+        let delta = response.drag_delta();
+        if delta.length_sq() > 0.0 {
+            let (cx, cy) = lat_lon_to_world(state.center_lat, state.center_lon, state.zoom);
+            let (nlat, nlon) =
+                world_to_lat_lon(cx - delta.x as f64, cy - delta.y as f64, state.zoom);
+            state.center_lat = nlat;
+            state.center_lon = nlon;
+        }
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+    }
+
+    // 3. 底图背景 + 暗格网 + 开源瓦片绘制
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, CornerRadius::same(10), state.style.bg_fill());
+
+    // 细腻参考格网（瓦片未到时优雅过渡）
+    let grid_step = 40.0;
+    let grid_stroke = Stroke::new(0.8, state.style.grid_color());
+    let mut gx = rect.left() + grid_step;
+    while gx < rect.right() {
+        painter.line_segment(
+            [Pos2::new(gx, rect.top()), Pos2::new(gx, rect.bottom())],
+            grid_stroke,
+        );
+        gx += grid_step;
+    }
+    let mut gy = rect.top() + grid_step;
+    while gy < rect.bottom() {
+        painter.line_segment(
+            [Pos2::new(rect.left(), gy), Pos2::new(rect.right(), gy)],
+            grid_stroke,
+        );
+        gy += grid_step;
+    }
+
+    let tile_z = state.zoom.floor().clamp(MIN_ZOOM, MAX_ZOOM) as u8;
+    let zoom_scale = 2.0_f64.powf(state.zoom - tile_z as f64);
+    let draw_tile_size = (TILE_SIZE * zoom_scale) as f32;
+    let (center_wx, center_wy) =
+        lat_lon_to_world(state.center_lat, state.center_lon, tile_z as f64);
+    let top_left_wx = center_wx - (rect.width() as f64 * 0.5) / zoom_scale;
+    let top_left_wy = center_wy - (rect.height() as f64 * 0.5) / zoom_scale;
+    let bot_right_wx = center_wx + (rect.width() as f64 * 0.5) / zoom_scale;
+    let bot_right_wy = center_wy + (rect.height() as f64 * 0.5) / zoom_scale;
+
+    let max_tiles = 1_i64 << tile_z;
+    let tx_min = (top_left_wx / TILE_SIZE).floor() as i64;
+    let tx_max = (bot_right_wx / TILE_SIZE).floor() as i64;
+    let ty_min = ((top_left_wy / TILE_SIZE).floor() as i64).clamp(0, max_tiles - 1);
+    let ty_max = ((bot_right_wy / TILE_SIZE).floor() as i64).clamp(0, max_tiles - 1);
+
+    let mut missing_tiles = 0usize;
+    for ty in ty_min..=ty_max {
+        for tx in tx_min..=tx_max {
+            let wrapped_x = tx.rem_euclid(max_tiles) as u32;
+            let key = TileKey {
+                style: state.style,
+                z: tile_z,
+                x: wrapped_x,
+                y: ty as u32,
+            };
+            let screen_x =
+                rect.left() + ((tx as f64 * TILE_SIZE - top_left_wx) * zoom_scale) as f32;
+            let screen_y = rect.top() + ((ty as f64 * TILE_SIZE - top_left_wy) * zoom_scale) as f32;
+            let tile_rect = Rect::from_min_size(
+                Pos2::new(screen_x.floor(), screen_y.floor()),
+                Vec2::splat(draw_tile_size.ceil() + 0.5),
+            );
+            if let Some(tex) = service.get_texture(key) {
+                painter.image(
+                    tex.id(),
+                    tile_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            } else {
+                missing_tiles += 1;
+            }
+        }
+    }
+
+    // 4. 坐标选点标记（双瞳风图钉：冰蓝柔光环 + 暖珀高光点 + 极细准星）
+    if let Some((mlat, mlon)) = state.marker {
+        let (mwx, mwy) = lat_lon_to_world(mlat, mlon, state.zoom);
+        let (cwx, cwy) = lat_lon_to_world(state.center_lat, state.center_lon, state.zoom);
+        let sx = rect.center().x + (mwx - cwx) as f32;
+        let sy = rect.center().y + (mwy - cwy) as f32;
+        let pin = Pos2::new(sx, sy);
+        if rect.expand(24.0).contains(pin) {
+            let cross_stroke = Stroke::new(1.0, widgets::color_soft(p.amber, 115));
+            painter.line_segment(
+                [
+                    Pos2::new(pin.x - 16.0, pin.y),
+                    Pos2::new(pin.x - 6.0, pin.y),
+                ],
+                cross_stroke,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(pin.x + 6.0, pin.y),
+                    Pos2::new(pin.x + 16.0, pin.y),
+                ],
+                cross_stroke,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(pin.x, pin.y - 16.0),
+                    Pos2::new(pin.x, pin.y - 6.0),
+                ],
+                cross_stroke,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(pin.x, pin.y + 6.0),
+                    Pos2::new(pin.x, pin.y + 16.0),
+                ],
+                cross_stroke,
+            );
+            painter.circle_filled(pin, 11.0, widgets::color_soft(p.ice, 48));
+            painter.circle_stroke(pin, 7.2, Stroke::new(2.0, p.ice));
+            painter.circle_filled(pin, 3.6, p.amber);
+        }
+    }
+
+    // 5. 地图悬浮控件（右上样式与缩放 + 放大按钮）
+    let mut overlay_rects: Vec<Rect> = Vec::new();
+    let dark_map = matches!(
+        state.style,
+        MapStyle::GoldenDark | MapStyle::ArcGisDark | MapStyle::ArcGisImagery
+    );
+    let hud_bg = if dark_map {
+        Color32::from_rgba_unmultiplied(15, 19, 29, 208)
+    } else {
+        Color32::from_rgba_unmultiplied(249, 251, 255, 224)
+    };
+    let hud_fg = if dark_map {
+        Color32::from_rgb(232, 238, 248)
+    } else {
+        Color32::from_rgb(28, 35, 50)
+    };
+    let hud_border = if dark_map {
+        Color32::from_rgba_unmultiplied(158, 125, 96, 90)
+    } else {
+        Color32::from_rgba_unmultiplied(104, 122, 156, 100)
+    };
+
+    // 左上角：样式切换胶囊条（5 种免 Key 地图样式）
+    let top_left_rect = Rect::from_min_size(
+        rect.left_top() + Vec2::new(10.0, 10.0),
+        Vec2::new(260.0, 28.0),
+    );
+    let mut style_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(top_left_rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let style_frame = Frame::new()
+        .fill(hud_bg)
+        .stroke(Stroke::new(1.0, hud_border))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(4, 3))
+        .show(&mut style_ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for style in MapStyle::ALL {
+                let selected = state.style == style;
+                let resp = ui.add(
+                    egui::Button::new(RichText::new(style.label()).size(11.0).color(if selected {
+                        if dark_map { p.amber } else { p.ice }
+                    } else {
+                        hud_fg
+                    }))
+                    .fill(if selected {
+                        widgets::color_soft(if dark_map { p.amber } else { p.ice }, 34)
+                    } else {
+                        Color32::TRANSPARENT
+                    })
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6)
+                    .min_size(Vec2::new(38.0, 22.0)),
+                );
+                if resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if resp.on_hover_text(style.tooltip()).clicked() {
+                    state.style = style;
+                    state.style_user_chosen = true;
+                }
+            }
+        });
+    overlay_rects.push(style_frame.response.rect);
+
+    // 右上角：缩放 / 居中 / 展开全屏
+    let right_bar_w = if show_expand_btn { 176.0 } else { 96.0 };
+    let top_right_rect = Rect::from_min_size(
+        Pos2::new(rect.right() - right_bar_w - 10.0, rect.top() + 10.0),
+        Vec2::new(right_bar_w, 28.0),
+    );
+    let mut ctrl_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(top_right_rect)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    let ctrl_frame = Frame::new()
+        .fill(hud_bg)
+        .stroke(Stroke::new(1.0, hud_border))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(4, 3))
+        .show(&mut ctrl_ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            if show_expand_btn {
+                let expand = ui.add(
+                    egui::Button::new(RichText::new("大地图选点").size(11.0).color(p.ice))
+                        .fill(widgets::color_soft(p.ice, 28))
+                        .stroke(Stroke::NONE)
+                        .corner_radius(6)
+                        .min_size(Vec2::new(72.0, 22.0)),
+                );
+                if expand.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if expand
+                    .on_hover_text("展开全屏地图搜索地名并精准选点")
+                    .clicked()
+                {
+                    open_fullscreen = true;
+                }
+            }
+            let z_in = ui.add(
+                egui::Button::new(RichText::new("+").size(13.0).strong().color(hud_fg))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6)
+                    .min_size(Vec2::new(24.0, 22.0)),
+            );
+            if z_in.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if z_in.on_hover_text("放大").clicked() {
+                zoom_delta_btn = 1.0;
+            }
+            let z_out = ui.add(
+                egui::Button::new(RichText::new("−").size(13.0).strong().color(hud_fg))
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6)
+                    .min_size(Vec2::new(24.0, 22.0)),
+            );
+            if z_out.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if z_out.on_hover_text("缩小").clicked() {
+                zoom_delta_btn = -1.0;
+            }
+            if state.marker.is_some() {
+                let loc = ui.add(
+                    egui::Button::new(RichText::new("◎").size(12.0).color(p.amber))
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(6)
+                        .min_size(Vec2::new(24.0, 22.0)),
+                );
+                if loc.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if loc.on_hover_text("居中到当前坐标点").clicked() {
+                    recenter_marker = true;
+                }
+            }
+        });
+    overlay_rects.push(ctrl_frame.response.rect);
+
+    if zoom_delta_btn != 0.0 {
+        state.zoom = (state.zoom + zoom_delta_btn).clamp(MIN_ZOOM, MAX_ZOOM);
+    }
+    if recenter_marker && let Some((lat, lon)) = state.marker {
+        state.center_lat = lat;
+        state.center_lon = lon;
+    }
+
+    // 6. 左键单击落点（排除点击悬浮按钮区）
+    if response.clicked_by(PointerButton::Primary)
+        && let Some(pos) = response.interact_pointer_pos()
+        && !overlay_rects.iter().any(|r| r.contains(pos))
+    {
+        let (cx, cy) = lat_lon_to_world(state.center_lat, state.center_lon, state.zoom);
+        let dx = (pos.x - rect.center().x) as f64;
+        let dy = (pos.y - rect.center().y) as f64;
+        let (lat, lon) = world_to_lat_lon(cx + dx, cy + dy, state.zoom);
+        state.marker = Some((lat, lon));
+        state.last_synced_marker = Some((lat, lon));
+        picked = Some((lat, lon));
+    }
+
+    // 7. 底部状态提示与开源地图版权归属
+    let footer_left = if let Some((lat, lon)) = state.marker {
+        format!("{lat:.6}, {lon:.6}  ·  Z{:.0}", state.zoom)
+    } else if missing_tiles > 0 && service.has_inflight() {
+        "正在加载在线开源瓦片…  点击地图任意位置落点".to_string()
+    } else if let Some(err) = &service.last_network_error {
+        format!(
+            "离线/网络受限（仍可点击落点）：{}",
+            widgets::truncate(err, 28)
+        )
+    } else {
+        "左键点击选点 · 拖拽平移 · 滚轮缩放".to_string()
+    };
+    let pill_h = 22.0;
+    let footer_bg = Rect::from_min_max(
+        Pos2::new(rect.left() + 8.0, rect.bottom() - pill_h - 8.0),
+        Pos2::new(rect.right() - 8.0, rect.bottom() - 8.0),
+    );
+    painter.rect_filled(footer_bg, 6, hud_bg);
+    painter.rect_stroke(
+        footer_bg,
+        6,
+        Stroke::new(0.8, hud_border),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        Pos2::new(footer_bg.left() + 8.0, footer_bg.center().y),
+        Align2::LEFT_CENTER,
+        footer_left,
+        FontId::monospace(10.0),
+        hud_fg,
+    );
+    painter.text(
+        Pos2::new(footer_bg.right() - 8.0, footer_bg.center().y),
+        Align2::RIGHT_CENTER,
+        "© OSM · Esri",
+        FontId::proportional(9.5),
+        widgets::color_soft(hud_fg, 155),
+    );
+
+    // 外框柔和描边
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(10),
+        Stroke::new(1.0, p.border_strong),
+        StrokeKind::Inside,
+    );
+
+    MapCanvasOutcome {
+        picked,
+        open_fullscreen,
+    }
+}
+
+pub enum MapModalAction {
+    None,
+    Confirm(f64, f64),
+    Close,
+}
+
+/// 沉浸式大地图选点工作台（铺满主窗口大部分区域，支持地名搜索、侧键/Alt+←/点击空白返回）。
+pub fn show_map_picker_modal(
+    ctx: &egui::Context,
+    service: &mut MapService,
+    modal: &mut MapPickerModal,
+) -> MapModalAction {
+    let p = widgets::palette_ctx(ctx);
+    let screen = ctx.content_rect();
+    let mut action = MapModalAction::None;
+
+    let back_key = ctx.input_mut(|i| {
+        i.consume_key(Modifiers::NONE, Key::Escape) || i.consume_key(Modifiers::ALT, Key::ArrowLeft)
+    });
+    let side_back = ctx.input(|i| i.pointer.button_clicked(PointerButton::Extra1));
+    if back_key || side_back {
+        return MapModalAction::Close;
+    }
+
+    let anim_t = widgets::transition_progress(ctx, Id::unique(("map-modal", modal.opened_at_seq)));
+
+    // 半透明暗遮罩：点击四周空白区直接关闭返回
+    let mut scrim_clicked = false;
+    let card_size = Vec2::new(
+        (screen.width() * 0.88).clamp(620.0, 1180.0),
+        (screen.height() * 0.86).clamp(480.0, 820.0),
+    );
+    let card_rect = Rect::from_center_size(screen.center(), card_size);
+
+    egui::Area::new(Id::unique("exif-map-modal-scrim"))
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .interactable(true)
+        .show(ctx, |ui| {
+            let (bg, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+            ui.painter().rect_filled(bg, 0, p.scrim);
+            if resp.clicked_by(PointerButton::Primary)
+                && resp
+                    .interact_pointer_pos()
+                    .is_some_and(|pos| !card_rect.contains(pos))
+            {
+                scrim_clicked = true;
+            }
+        });
+
+    if scrim_clicked {
+        return MapModalAction::Close;
+    }
+
+    egui::Area::new(Id::unique("exif-map-modal-card"))
+        .order(Order::Foreground)
+        .fixed_pos(card_rect.min)
+        .show(ctx, |ui| {
+            if anim_t < 1.0 {
+                ui.set_opacity(0.25 + 0.75 * anim_t);
+            }
+            Frame::new()
+                .fill(p.surface_solid)
+                .stroke(Stroke::new(1.0, p.border_strong))
+                .corner_radius(14)
+                .inner_margin(Margin::same(14))
+                .show(ui, |ui| {
+                    ui.set_min_size(card_size - Vec2::splat(28.0));
+                    ui.set_max_size(card_size - Vec2::splat(28.0));
+
+                    // 顶部工具栏：标题 + 搜索框 + 确认/取消
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("在线地图选点")
+                                .size(16.0)
+                                .strong()
+                                .color(p.text),
+                        );
+                        ui.add_space(6.0);
+                        widgets::pill(ui, "OSM · Esri", p.ice);
+                        ui.add_space(8.0);
+
+                        let search_resp = ui.add(
+                            TextEdit::singleline(&mut modal.state.search_query)
+                                .hint_text("搜索地名或直接输入「纬度, 经度」后回车…")
+                                .desired_width((ui.available_width() - 320.0).clamp(160.0, 380.0)),
+                        );
+                        let trigger_search = (search_resp.lost_focus()
+                            && ui.input(|i| i.key_pressed(Key::Enter)))
+                            || widgets::btn_secondary(ui, "定位").clicked();
+
+                        if trigger_search && !modal.state.search_query.trim().is_empty() {
+                            if let Some((lat, lon)) =
+                                parse_direct_lat_lon(&modal.state.search_query)
+                            {
+                                modal.state.jump_to(lat, lon, Some(15.0));
+                                modal.state.search_hits.clear();
+                                modal.state.search_error = None;
+                            } else {
+                                modal.state.search_busy = true;
+                                modal.state.search_error = None;
+                                service.start_search(modal.state.search_query.clone());
+                            }
+                        }
+                        if modal.state.search_busy {
+                            ui.spinner();
+                        }
+
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if widgets::btn_secondary(ui, "取消").clicked() {
+                                action = MapModalAction::Close;
+                            }
+                            let can_confirm = modal.state.marker.is_some();
+                            let confirm = ui.add_enabled(
+                                can_confirm,
+                                widgets::button_primary_widget(ui, "使用所选坐标"),
+                            );
+                            if confirm.clicked()
+                                && let Some((lat, lon)) = modal.state.marker
+                            {
+                                action = MapModalAction::Confirm(lat, lon);
+                            }
+                        });
+                    });
+
+                    // 搜索候选列表或错误提示
+                    if let Some(err) = &modal.state.search_error {
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(err).size(11.0).color(p.red));
+                    } else if !modal.state.search_hits.is_empty() {
+                        ui.add_space(6.0);
+                        let mut picked_hit = None;
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                            for (i, hit) in modal.state.search_hits.iter().enumerate() {
+                                let short = widgets::truncate(&hit.display_name, 34);
+                                if widgets::btn_ghost(ui, &short)
+                                    .on_hover_text(&hit.display_name)
+                                    .clicked()
+                                {
+                                    picked_hit = Some(i);
+                                }
+                            }
+                        });
+                        if let Some(idx) = picked_hit {
+                            let hit = modal.state.search_hits[idx].clone();
+                            modal.state.jump_to(hit.lat, hit.lon, Some(15.0));
+                            modal.state.search_hits.clear();
+                        }
+                    }
+
+                    ui.add_space(8.0);
+                    let canvas_h = (ui.available_height() - 32.0).max(260.0);
+                    render_map_canvas(ui, service, &mut modal.state, canvas_h, false);
+
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let coord_text = match modal.state.marker {
+                            Some((lat, lon)) => {
+                                format!("已选坐标：纬度 {lat:.6}  ·  经度 {lon:.6}")
+                            }
+                            None => "在地图上单击即可选取经纬度坐标".to_string(),
+                        };
+                        ui.label(
+                            RichText::new(coord_text)
+                                .size(11.5)
+                                .monospace()
+                                .color(p.text),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(
+                                    "滚轮缩放 · 拖拽平移 · 点击遮罩空白 / 鼠标侧键 / Esc 返回",
+                                )
+                                .size(10.5)
+                                .color(p.coffee),
+                            );
+                        });
+                    });
+                });
+        });
+
+    action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mercator_roundtrip_preserves_coordinates() {
+        for (lat, lon, zoom) in [
+            (31.2304, 121.4737, 12.0),
+            (35.658034, 139.701636, 15.0),
+            (-33.8688, 151.2093, 8.0),
+            (48.8566, 2.3522, 10.5),
+        ] {
+            let (wx, wy) = lat_lon_to_world(lat, lon, zoom);
+            let (rlat, rlon) = world_to_lat_lon(wx, wy, zoom);
+            assert!((lat - rlat).abs() < 1e-6, "lat mismatch: {lat} vs {rlat}");
+            assert!((lon - rlon).abs() < 1e-6, "lon mismatch: {lon} vs {rlon}");
+        }
+    }
+
+    #[test]
+    fn parses_direct_coordinate_inputs() {
+        let (lat, lon) = parse_direct_lat_lon("31.2304, 121.4737").unwrap();
+        assert!((lat - 31.2304).abs() < 1e-6);
+        assert!((lon - 121.4737).abs() < 1e-6);
+        assert!(parse_direct_lat_lon("35.6580，139.7016").is_some());
+        assert!(parse_direct_lat_lon("95.0, 120.0").is_none());
+        assert!(parse_direct_lat_lon("上海外滩").is_none());
+    }
+
+    #[test]
+    fn golden_lut_maps_dark_roads_to_warm_amber() {
+        // 模拟 OSM 原色水系 (#aad3df)、陆地 (#f2efe9)、橙黄主干道 (#f7b267)
+        let mut px = [
+            170, 211, 223, 255, // OSM water -> deep navy (B > R)
+            242, 239, 233, 255, // OSM land -> dark charcoal
+            247, 178, 103, 255, // OSM highway -> warm golden amber (R > G > B)
+        ];
+        apply_golden_dark_lut(&mut px);
+        assert!(px[2] > px[0] && px[0] < 45, "water should map to deep navy");
+        assert!(px[4] < 70 && px[5] < 70, "land should map to dark charcoal");
+        assert!(
+            px[8] > px[9] && px[9] > px[10] && px[8] > 140,
+            "highway should map to warm golden amber"
+        );
+    }
+
+    #[test]
+    fn map_wheel_zoom_consumes_scroll_without_chaining_parent_scroll_area() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut service = MapService::new(dir.path().to_path_buf());
+        let mut state = MapViewState {
+            zoom: 10.0,
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        let mut map_center = Pos2::ZERO;
+
+        // 第 1 帧：建立布局并获取地图中心位置
+        let mut out1 = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("parent-scroll-test")
+                    .show(ui, |ui| {
+                        let start = ui.cursor().min;
+                        render_map_canvas(ui, &mut service, &mut state, 220.0, false);
+                        map_center = Pos2::new(start.x + 120.0, start.y + 110.0);
+                        ui.add_space(1200.0);
+                    });
+            });
+        });
+        out1.textures_delta.clear();
+
+        // 第 2 帧：把指针悬停在地图中心并发送向下滚轮事件
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::PointerMoved(map_center));
+        input.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, -60.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        let mut parent_offset_y: f32 = 0.0;
+        let mut out2 = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let sa = egui::ScrollArea::vertical()
+                    .id_salt("parent-scroll-test")
+                    .show(ui, |ui| {
+                        render_map_canvas(ui, &mut service, &mut state, 220.0, false);
+                        ui.add_space(1200.0);
+                    });
+                parent_offset_y = sa.state.clamped_offset().y;
+            });
+        });
+        out2.textures_delta.clear();
+
+        assert!(
+            state.zoom < 10.0,
+            "地图应响应滚轮缩小，实际 zoom={}",
+            state.zoom
+        );
+        assert!(
+            parent_offset_y.abs() < 0.01,
+            "外层 ScrollArea 不应被滚动穿透，实际 offset_y={parent_offset_y}"
+        );
+    }
+
+    #[test]
+    #[ignore = "需要外网访问开源瓦片与地理编码接口"]
+    fn live_winhttp_fetches_tile_and_nominatim() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = TileKey {
+            style: MapStyle::GoldenDark,
+            z: 12,
+            x: 3369,
+            y: 1682,
+        };
+        let img = fetch_and_decode_tile(dir.path(), key).expect("WinHTTP 拉取黑金瓦片失败");
+        assert_eq!(img.size, [256, 256]);
+        let hits = geocode_nominatim("上海外滩").expect("Nominatim 地名搜索失败");
+        assert!(!hits.is_empty(), "应返回至少一个候选地点");
+        println!(
+            "LIVE_MAP_OK: tile={:?}, top_hit={} ({:.5}, {:.5})",
+            img.size, hits[0].display_name, hits[0].lat, hits[0].lon
+        );
+    }
+
+    #[test]
+    #[ignore = "使用本机 G:\\DCIM 照片副本验证全字段 EXIF 与 GPS 写入回读"]
+    fn live_real_photo_copy_roundtrips_batch_exif_and_gps() {
+        let src = Path::new(r"G:\DCIM\DSC03926.JPG");
+        if !src.exists() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("sample_copy.jpg");
+        fs::copy(src, &copy).unwrap();
+
+        let mut fields = crate::exif_io::read_editable(&copy).unwrap();
+        fields.make = "SONY".to_string();
+        fields.model = "ILCE-7M4".to_string();
+        fields.lens_make = "SONY".to_string();
+        fields.lens_model = "FE 35mm F1.4 GM".to_string();
+        fields.focal_length = "35".to_string();
+        fields.focal_length_35mm = "35".to_string();
+        fields.gps_latitude = "31.240123".to_string();
+        fields.gps_longitude = "121.490456".to_string();
+        fields.gps_altitude = "15.5".to_string();
+
+        crate::exif_io::save_edits(&copy, &fields, false).expect("写入真实相机照片副本失败");
+        let after = crate::exif_io::read_editable(&copy).unwrap();
+        assert_eq!(after.make, "SONY");
+        assert_eq!(after.model, "ILCE-7M4");
+        assert_eq!(after.lens_model, "FE 35mm F1.4 GM");
+        assert_eq!(after.focal_length, "35");
+        assert_eq!(after.focal_length_35mm, "35");
+        let lat: f64 = after.gps_latitude.parse().unwrap();
+        let lon: f64 = after.gps_longitude.parse().unwrap();
+        assert!((lat - 31.240123).abs() < 1e-4);
+        assert!((lon - 121.490456).abs() < 1e-4);
+        println!(
+            "LIVE_EXIF_OK: make={} model={} lens={} focal={}mm gps=({:.6}, {:.6})",
+            after.make, after.model, after.lens_model, after.focal_length, lat, lon
+        );
+    }
+}

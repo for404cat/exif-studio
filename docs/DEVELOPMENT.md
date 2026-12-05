@@ -176,20 +176,30 @@ cargo test --all-targets
 
 UI 改动没有自动化视觉回归；至少用 release 构建手动检查浏览、统计、查重、设置、编辑和弹窗布局。涉及滚动/缩放时，在真实大目录上测试，而不是只看 `samples`。
 
-## 6. 发布检查表
+## 6. 发布
 
-1. 更新 `Cargo.toml` 版本。
-2. 运行格式化、clippy、全部测试。
-3. `cargo build --release`。
-4. 在 Windows 上启动 release 构建，检查：
+发布由 `.github/workflows/release.yml` 完成，推送 `v*` tag 即触发：
+
+1. 更新 `Cargo.toml` 的 `version`，同步 `CHANGELOG.md`。
+2. 运行 `cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test --all-targets`。
+3. `cargo build --release`，在 Windows 上手动检查：
    - 打开目录、扫描进度和窗口缩放；
    - 图片缩略图、预览、EXIF 详情；
    - 视频封面和外部打开确认；
    - 查重分页/瀑布流、排序、时间轴；
    - 设置、缓存目录、星标、水印；
    - 本地 API 默认关闭。
-5. 复制产物到 `dist/ExifStudio.exe`（`dist/` 不提交）。
-6. 推送 tag 前确认仓库没有 `samples/`、`_shots/`、缓存、设置文件、备份文件或个人路径。
+4. 在 Linux 上至少跑一次 `cargo build --release --locked` 和 `cargo test --locked`（CI 的 `linux` job 覆盖同样内容）。
+5. 提交并推送 `main`，然后打 tag：
+   ```bash
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+6. workflow 构建 Windows x64 与 Linux x64，生成 zip/tar.gz、`.sha256` 和 `SHA256SUMS.txt`，创建 GitHub Release 并自动生成变更说明。
+7. tag 与 `Cargo.toml` 版本不一致时 `meta` job 会直接失败，不会产出错误的包。
+8. 推送 tag 前确认仓库没有 `samples/`、`_shots/`、缓存、设置文件、备份文件或个人路径。
+
+Linux 产物在 `ubuntu-22.04` 上构建，依赖 glibc 2.35 及以上。需要更老的兼容性时，改用 Alpine/musl 静态构建，但要同时处理 Wayland/X11 的运行时加载。
 
 ## 7. 常见坑
 

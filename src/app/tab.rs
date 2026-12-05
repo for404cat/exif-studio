@@ -1,0 +1,732 @@
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::details::DetailsState;
+use crate::map_picker::MapViewState;
+use crate::model::MediaEntry;
+use crate::scan::ScanHandle;
+use crate::settings::DuplicateSort;
+use crate::stats::Stats;
+use crate::vision::{DuplicateKind, VisionHandle, VisionReport};
+
+pub const SCAN_FILTER_INTERVAL: Duration = Duration::from_millis(700);
+pub const SCAN_CHIP_INTERVAL: Duration = Duration::from_millis(900);
+pub const FAVORITE_REFRESH_INTERVAL: Duration = Duration::from_millis(900);
+pub const DUPLICATES_WATERFALL_CHUNK: usize = 24;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ViewTab {
+    Browse,
+    Stats,
+    Duplicates,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DetailTab {
+    Info,
+    Edit,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum KindFilter {
+    All,
+    Images,
+    Videos,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateKindFilter {
+    All,
+    ExactOnly,
+    PerceptualOnly,
+}
+
+impl DuplicateKindFilter {
+    pub fn matches(self, kind: DuplicateKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::ExactOnly => kind == DuplicateKind::Exact,
+            Self::PerceptualOnly => kind != DuplicateKind::Exact,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BatchEditDraft {
+    pub apply_artist: bool,
+    pub artist: String,
+    pub apply_copyright: bool,
+    pub copyright: String,
+    pub apply_description: bool,
+    pub description: String,
+    pub apply_software: bool,
+    pub software: String,
+    pub apply_user_comment: bool,
+    pub user_comment: String,
+    pub apply_make: bool,
+    pub make: String,
+    pub apply_model: bool,
+    pub model: String,
+    pub apply_lens_make: bool,
+    pub lens_make: String,
+    pub apply_lens_model: bool,
+    pub lens_model: String,
+    pub apply_focal_length: bool,
+    pub focal_length: String,
+    pub apply_focal_length_35mm: bool,
+    pub focal_length_35mm: String,
+    pub apply_date_time: bool,
+    pub date_time_original: String,
+    pub offset_time_original: String,
+    /// 拍摄时间相对偏移（±天/时/分/秒），适合时区误设与双机位校时。
+    pub apply_time_shift: bool,
+    pub shift_days: i32,
+    pub shift_hours: i32,
+    pub shift_minutes: i32,
+    pub shift_seconds: i32,
+    pub apply_gps: bool,
+    pub gps_latitude: String,
+    pub gps_longitude: String,
+    pub gps_altitude: String,
+    pub clear_gps: bool,
+    /// 一键全量隐私脱敏（清空 GPS、设备型号、镜头与署名信息，保留像素与拍摄方向）。
+    pub strip_all_privacy: bool,
+}
+
+impl BatchEditDraft {
+    pub fn total_shift_seconds(&self) -> i64 {
+        self.shift_days as i64 * 86_400
+            + self.shift_hours as i64 * 3_600
+            + self.shift_minutes as i64 * 60
+            + self.shift_seconds as i64
+    }
+
+    pub fn has_any_change(&self) -> bool {
+        self.apply_artist
+            || self.apply_copyright
+            || self.apply_description
+            || self.apply_software
+            || self.apply_user_comment
+            || self.apply_make
+            || self.apply_model
+            || self.apply_lens_make
+            || self.apply_lens_model
+            || self.apply_focal_length
+            || self.apply_focal_length_35mm
+            || self.apply_date_time
+            || (self.apply_time_shift && self.total_shift_seconds() != 0)
+            || self.apply_gps
+            || self.clear_gps
+            || self.strip_all_privacy
+    }
+
+    /// 将当前批量草稿应用到单张图片的 `EditFields`。
+    pub fn apply_to(&self, fields: &mut crate::exif_io::EditFields) {
+        if self.strip_all_privacy {
+            fields.artist.clear();
+            fields.copyright.clear();
+            fields.description.clear();
+            fields.software.clear();
+            fields.user_comment.clear();
+            fields.make.clear();
+            fields.model.clear();
+            fields.lens_make.clear();
+            fields.lens_model.clear();
+            fields.gps_latitude.clear();
+            fields.gps_longitude.clear();
+            fields.gps_altitude.clear();
+            return;
+        }
+        if self.apply_artist {
+            fields.artist = self.artist.clone();
+        }
+        if self.apply_copyright {
+            fields.copyright = self.copyright.clone();
+        }
+        if self.apply_description {
+            fields.description = self.description.clone();
+        }
+        if self.apply_software {
+            fields.software = self.software.clone();
+        }
+        if self.apply_user_comment {
+            fields.user_comment = self.user_comment.clone();
+        }
+        if self.apply_make {
+            fields.make = self.make.clone();
+        }
+        if self.apply_model {
+            fields.model = self.model.clone();
+        }
+        if self.apply_lens_make {
+            fields.lens_make = self.lens_make.clone();
+        }
+        if self.apply_lens_model {
+            fields.lens_model = self.lens_model.clone();
+        }
+        if self.apply_focal_length {
+            fields.focal_length = self.focal_length.clone();
+        }
+        if self.apply_focal_length_35mm {
+            fields.focal_length_35mm = self.focal_length_35mm.clone();
+        }
+        if self.apply_date_time {
+            fields.date_time_original = self.date_time_original.clone();
+            if !self.offset_time_original.trim().is_empty() {
+                fields.offset_time_original = self.offset_time_original.clone();
+            }
+        } else if self.apply_time_shift {
+            let delta = self.total_shift_seconds();
+            if delta != 0
+                && let Some(shifted) = shift_exif_datetime(&fields.date_time_original, delta)
+            {
+                fields.date_time_original = shifted;
+            }
+        }
+        if self.clear_gps {
+            fields.gps_latitude.clear();
+            fields.gps_longitude.clear();
+            fields.gps_altitude.clear();
+        } else if self.apply_gps {
+            fields.gps_latitude = self.gps_latitude.clone();
+            fields.gps_longitude = self.gps_longitude.clone();
+            if !self.gps_altitude.trim().is_empty() {
+                fields.gps_altitude = self.gps_altitude.clone();
+            }
+        }
+    }
+
+    /// 从单张已读取的 `EditFields` 提取非空参数填充批量草稿（类似 Photo Mechanic 样板提取）。
+    pub fn load_template_from(&mut self, fields: &crate::exif_io::EditFields) -> usize {
+        let mut loaded = 0usize;
+        if !fields.artist.trim().is_empty() {
+            self.apply_artist = true;
+            self.artist = fields.artist.clone();
+            loaded += 1;
+        }
+        if !fields.copyright.trim().is_empty() {
+            self.apply_copyright = true;
+            self.copyright = fields.copyright.clone();
+            loaded += 1;
+        }
+        if !fields.make.trim().is_empty() {
+            self.apply_make = true;
+            self.make = fields.make.clone();
+            loaded += 1;
+        }
+        if !fields.model.trim().is_empty() {
+            self.apply_model = true;
+            self.model = fields.model.clone();
+            loaded += 1;
+        }
+        if !fields.lens_make.trim().is_empty() {
+            self.apply_lens_make = true;
+            self.lens_make = fields.lens_make.clone();
+            loaded += 1;
+        }
+        if !fields.lens_model.trim().is_empty() {
+            self.apply_lens_model = true;
+            self.lens_model = fields.lens_model.clone();
+            loaded += 1;
+        }
+        if !fields.focal_length.trim().is_empty() {
+            self.apply_focal_length = true;
+            self.focal_length = fields.focal_length.clone();
+            loaded += 1;
+        }
+        if !fields.focal_length_35mm.trim().is_empty() {
+            self.apply_focal_length_35mm = true;
+            self.focal_length_35mm = fields.focal_length_35mm.clone();
+            loaded += 1;
+        }
+        if !fields.gps_latitude.trim().is_empty() && !fields.gps_longitude.trim().is_empty() {
+            self.apply_gps = true;
+            self.clear_gps = false;
+            self.gps_latitude = fields.gps_latitude.clone();
+            self.gps_longitude = fields.gps_longitude.clone();
+            self.gps_altitude = fields.gps_altitude.clone();
+            loaded += 1;
+        }
+        self.strip_all_privacy = false;
+        loaded
+    }
+}
+
+pub fn shift_exif_datetime(raw: &str, delta_seconds: i64) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let dt = chrono::NaiveDateTime::parse_from_str(trimmed, "%Y:%m:%d %H:%M:%S")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S"))
+        .ok()?;
+    let shifted = dt + chrono::Duration::seconds(delta_seconds);
+    Some(shifted.format("%Y:%m:%d %H:%M:%S").to_string())
+}
+
+#[derive(Clone, Debug)]
+pub struct LightboxState {
+    pub zoom: f32,
+    pub pan: eframe::egui::Vec2,
+    pub show_hud: bool,
+}
+
+impl Default for LightboxState {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            pan: eframe::egui::Vec2::ZERO,
+            show_hud: true,
+        }
+    }
+}
+
+/// 沉浸式全幅画质对比工作台状态（取代突脸弹窗，支持任意切换组内基准图与候选图 + 同步缩放）。
+#[derive(Clone, Debug)]
+pub struct DuplicateCompare {
+    pub group_index: usize,
+    pub base_index: usize,
+    pub candidate_index: usize,
+    pub zoom: f32,
+    pub pan: eframe::egui::Vec2,
+    pub transition_seq: u64,
+}
+
+impl DuplicateCompare {
+    pub fn new(group_index: usize, candidate_index: usize, transition_seq: u64) -> Self {
+        Self {
+            group_index,
+            base_index: 0,
+            candidate_index: candidate_index.max(1),
+            zoom: 1.0,
+            pan: eframe::egui::Vec2::ZERO,
+            transition_seq,
+        }
+    }
+
+    pub fn reset_view(&mut self) {
+        self.zoom = 1.0;
+        self.pan = eframe::egui::Vec2::ZERO;
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct QuarantineRequest {
+    pub tab_id: u64,
+    pub paths: Vec<PathBuf>,
+    pub total_bytes: u64,
+    pub title: String,
+}
+
+/// 批量删除二次确认请求：支持安全移入系统回收站或显式确认后的永久删除。
+#[derive(Clone, Debug)]
+pub struct DeleteRequest {
+    pub tab_id: u64,
+    pub paths: Vec<PathBuf>,
+    pub total_bytes: u64,
+    pub title: String,
+    pub confirm_permanent: bool,
+}
+
+pub struct FolderTab {
+    pub id: u64,
+    pub folder: PathBuf,
+    pub canonical: PathBuf,
+    pub entries: Vec<MediaEntry>,
+    pub filtered: Vec<usize>,
+    pub filter_dirty: bool,
+    pub favorites_only: bool,
+    pub folder_filter: Option<PathBuf>,
+    pub folder_groups_expanded: bool,
+    pub search: String,
+    pub kind_filter: KindFilter,
+    pub selected: Option<PathBuf>,
+    pub selected_set: BTreeSet<PathBuf>,
+    pub selection_anchor: Option<PathBuf>,
+    pub browse_columns: usize,
+    pub batch_draft: BatchEditDraft,
+    pub edit_map: MapViewState,
+    pub batch_map: MapViewState,
+    pub lightbox: Option<LightboxState>,
+    pub scan: Option<ScanHandle>,
+    pub scanning: bool,
+    pub scan_queued: bool,
+    pub scan_total: usize,
+    pub scan_done: usize,
+    pub scan_discovered: usize,
+    pub image_count: usize,
+    pub total_bytes: u64,
+    pub favorites_dirty: bool,
+    pub favorite_count: usize,
+    pub favorites_built_at: Instant,
+    pub folder_group_cache: Vec<(PathBuf, String, usize)>,
+    pub folder_groups_dirty: bool,
+    pub folder_groups_built_at: Instant,
+    pub last_filter_refresh: Instant,
+    pub filtered_time_range: Option<(i64, i64)>,
+    pub browse_time_cursor: f32,
+    pub entry_index: Arc<HashMap<PathBuf, usize>>,
+    pub entry_index_dirty: bool,
+    pub pending_select: Option<PathBuf>,
+    pub recursive: bool,
+    pub view: ViewTab,
+    pub view_transition_seq: u64,
+    pub detail_tab: DetailTab,
+    pub details: Option<DetailsState>,
+    pub details_request: Option<PathBuf>,
+    pub vision: Option<VisionHandle>,
+    pub vision_report: Option<VisionReport>,
+    pub vision_progress: Option<(usize, usize)>,
+    pub vision_error: Option<String>,
+    pub vision_attempted: bool,
+    pub stats: Option<Stats>,
+    pub stats_dirty: bool,
+    pub reset_list_scroll: bool,
+    pub duplicates_page: usize,
+    pub duplicates_scroll_top: bool,
+    pub duplicates_notice: Option<(String, Instant)>,
+    pub duplicates_loaded: usize,
+    pub duplicates_start: usize,
+    pub duplicates_revision: u64,
+    pub duplicate_kind_filter: DuplicateKindFilter,
+    pub duplicate_order: Vec<usize>,
+    pub duplicate_order_revision: u64,
+    pub duplicate_order_sort: DuplicateSort,
+    pub duplicate_order_kind: DuplicateKindFilter,
+    pub duplicate_group_times: Vec<i64>,
+    pub duplicate_group_pixels: Vec<u64>,
+    pub duplicate_time_range: Option<(i64, i64)>,
+    pub duplicates_time_cursor: f32,
+    pub duplicates_cursor_anchor: (usize, usize),
+    /// 在查重列表中轻点预选的 (group_index, item_index)，不再突脸弹窗。
+    pub duplicate_focused: Option<(usize, usize)>,
+    pub duplicate_compare: Option<DuplicateCompare>,
+    pub vision_start_at: f64,
+    pub vision_cache_loaded: bool,
+}
+
+impl FolderTab {
+    pub fn new(id: u64, folder: PathBuf, canonical: PathBuf) -> Self {
+        Self {
+            id,
+            folder,
+            canonical,
+            entries: Vec::new(),
+            filtered: Vec::new(),
+            filter_dirty: true,
+            favorites_only: false,
+            folder_filter: None,
+            folder_groups_expanded: false,
+            search: String::new(),
+            kind_filter: KindFilter::All,
+            selected: None,
+            selected_set: BTreeSet::new(),
+            selection_anchor: None,
+            browse_columns: 2,
+            batch_draft: BatchEditDraft::default(),
+            edit_map: MapViewState::default(),
+            batch_map: MapViewState::default(),
+            lightbox: None,
+            scan: None,
+            scanning: false,
+            scan_queued: false,
+            scan_total: 0,
+            scan_done: 0,
+            scan_discovered: 0,
+            image_count: 0,
+            total_bytes: 0,
+            favorites_dirty: true,
+            favorite_count: 0,
+            favorites_built_at: Instant::now() - FAVORITE_REFRESH_INTERVAL,
+            folder_group_cache: Vec::new(),
+            folder_groups_dirty: false,
+            folder_groups_built_at: Instant::now() - SCAN_CHIP_INTERVAL,
+            last_filter_refresh: Instant::now() - SCAN_FILTER_INTERVAL,
+            filtered_time_range: None,
+            browse_time_cursor: 1.0,
+            entry_index: Arc::new(HashMap::new()),
+            entry_index_dirty: true,
+            pending_select: None,
+            recursive: true,
+            view: ViewTab::Browse,
+            view_transition_seq: 1,
+            detail_tab: DetailTab::Info,
+            details: None,
+            details_request: None,
+            vision: None,
+            vision_report: None,
+            vision_progress: None,
+            vision_error: None,
+            vision_attempted: false,
+            stats: None,
+            stats_dirty: true,
+            reset_list_scroll: true,
+            duplicates_page: 0,
+            duplicates_scroll_top: false,
+            duplicates_notice: None,
+            duplicates_loaded: DUPLICATES_WATERFALL_CHUNK,
+            duplicates_start: 0,
+            duplicates_revision: 0,
+            duplicate_kind_filter: DuplicateKindFilter::All,
+            duplicate_order: Vec::new(),
+            duplicate_order_revision: u64::MAX,
+            duplicate_order_sort: DuplicateSort::Count,
+            duplicate_order_kind: DuplicateKindFilter::All,
+            duplicate_group_times: Vec::new(),
+            duplicate_group_pixels: Vec::new(),
+            duplicate_time_range: None,
+            duplicates_time_cursor: 0.5,
+            duplicates_cursor_anchor: (usize::MAX, usize::MAX),
+            duplicate_focused: None,
+            duplicate_compare: None,
+            vision_start_at: 0.0,
+            vision_cache_loaded: false,
+        }
+    }
+
+    pub fn placeholder() -> Self {
+        Self::new(0, PathBuf::new(), PathBuf::new())
+    }
+
+    pub fn bump_transition(&mut self) -> u64 {
+        self.view_transition_seq = self.view_transition_seq.wrapping_add(1);
+        self.view_transition_seq
+    }
+
+    pub fn edit_is_dirty(&self) -> bool {
+        self.details
+            .as_ref()
+            .map(|details| details.editable.is_some() && details.editable != details.original)
+            .unwrap_or(false)
+    }
+
+    pub fn is_multi_selected(&self) -> bool {
+        self.selected_set.len() >= 2
+    }
+
+    pub fn set_single_selection(&mut self, path: PathBuf) {
+        self.selected_set.clear();
+        self.selected_set.insert(path.clone());
+        self.selection_anchor = Some(path.clone());
+        self.selected = Some(path);
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selected = None;
+        self.selected_set.clear();
+        self.selection_anchor = None;
+        self.details = None;
+        self.details_request = None;
+    }
+
+    pub fn toggle_multi_selection(&mut self, path: &Path) {
+        if self.selected_set.contains(path) {
+            if self.selected_set.len() > 1 {
+                self.selected_set.remove(path);
+                if self.selected.as_deref() == Some(path) {
+                    self.selected = self.selected_set.iter().next().cloned();
+                }
+            }
+        } else {
+            self.selected_set.insert(path.to_path_buf());
+            self.selected = Some(path.to_path_buf());
+            self.selection_anchor = Some(path.to_path_buf());
+        }
+    }
+
+    pub fn select_range_to(&mut self, target: &Path) {
+        let Some(target_pos) = self
+            .filtered
+            .iter()
+            .position(|&idx| self.entries[idx].path == target)
+        else {
+            self.set_single_selection(target.to_path_buf());
+            return;
+        };
+        let anchor_pos = self
+            .selection_anchor
+            .as_ref()
+            .or(self.selected.as_ref())
+            .and_then(|anchor| {
+                self.filtered
+                    .iter()
+                    .position(|&idx| &self.entries[idx].path == anchor)
+            })
+            .unwrap_or(target_pos);
+        let (lo, hi) = if anchor_pos <= target_pos {
+            (anchor_pos, target_pos)
+        } else {
+            (target_pos, anchor_pos)
+        };
+        self.selected_set.clear();
+        for &idx in &self.filtered[lo..=hi] {
+            self.selected_set.insert(self.entries[idx].path.clone());
+        }
+        self.selected = Some(target.to_path_buf());
+    }
+
+    pub fn select_all_filtered(&mut self) {
+        self.selected_set.clear();
+        for &idx in &self.filtered {
+            self.selected_set.insert(self.entries[idx].path.clone());
+        }
+        if self.selected.is_none()
+            && let Some(&first) = self.filtered.first()
+        {
+            self.selected = Some(self.entries[first].path.clone());
+        }
+    }
+
+    pub fn selected_entry(&self) -> Option<&MediaEntry> {
+        let selected = self.selected.as_ref()?;
+        if !self.entry_index_dirty
+            && let Some(&index) = self.entry_index.get(selected)
+        {
+            return self.entries.get(index);
+        }
+        self.entries.iter().find(|entry| &entry.path == selected)
+    }
+
+    pub fn entry_by_path(&self, path: &Path) -> Option<&MediaEntry> {
+        if !self.entry_index_dirty
+            && let Some(&index) = self.entry_index.get(path)
+        {
+            return self.entries.get(index);
+        }
+        self.entries.iter().find(|entry| entry.path == path)
+    }
+
+    pub fn rebuild_entry_index(&mut self) {
+        self.entry_index = Arc::new(
+            self.entries
+                .iter()
+                .enumerate()
+                .map(|(index, entry)| (entry.path.clone(), index))
+                .collect(),
+        );
+        self.entry_index_dirty = false;
+    }
+
+    pub fn remove_paths(&mut self, removed: &HashSet<PathBuf>) {
+        if removed.is_empty() {
+            return;
+        }
+        self.entries.retain(|entry| !removed.contains(&entry.path));
+        self.image_count = self
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == crate::model::MediaKind::Image)
+            .count();
+        self.total_bytes = self.entries.iter().map(|entry| entry.size).sum();
+        self.selected_set.retain(|path| !removed.contains(path));
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|path| removed.contains(path))
+        {
+            self.selected = self.selected_set.iter().next().cloned();
+            self.details = None;
+            self.details_request = None;
+        }
+        self.entry_index_dirty = true;
+        self.filter_dirty = true;
+        self.favorites_dirty = true;
+        self.folder_groups_dirty = true;
+        self.stats_dirty = true;
+        if let Some(report) = &self.vision_report {
+            self.vision_report = Some(report.without_paths(removed));
+        }
+        self.duplicate_focused = None;
+        // 如果正在对比且原组依然有 >= 2 张图则保持对比页并修正索引，否则退回列表
+        if let Some(mut cmp) = self.duplicate_compare.take() {
+            if let Some(report) = &self.vision_report
+                && let Some(group) = report.groups.get(cmp.group_index)
+                && group.items.len() >= 2
+            {
+                cmp.base_index = cmp.base_index.min(group.items.len() - 1);
+                cmp.candidate_index = cmp.candidate_index.min(group.items.len() - 1);
+                if cmp.candidate_index == cmp.base_index {
+                    cmp.candidate_index = if cmp.base_index == 0 { 1 } else { 0 };
+                }
+                self.duplicate_compare = Some(cmp);
+            }
+        }
+        self.touch_duplicates();
+    }
+
+    pub fn touch_duplicates(&mut self) {
+        self.duplicates_revision = self.duplicates_revision.wrapping_add(1);
+        self.duplicate_order_revision = u64::MAX;
+        self.duplicates_start = 0;
+        self.duplicates_page = 0;
+        self.duplicates_loaded = DUPLICATES_WATERFALL_CHUNK;
+        self.duplicates_scroll_top = true;
+        self.duplicates_time_cursor = 0.5;
+        self.duplicates_cursor_anchor = (usize::MAX, usize::MAX);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::exif_io::EditFields;
+
+    #[test]
+    fn batch_time_shift_preserves_intervals_and_handles_negative_offset() {
+        let mut fields = EditFields {
+            date_time_original: "2025:05:25 01:10:00".to_string(),
+            ..Default::default()
+        };
+        let draft = BatchEditDraft {
+            apply_time_shift: true,
+            shift_hours: -2,
+            shift_minutes: 15,
+            ..Default::default()
+        };
+        draft.apply_to(&mut fields);
+        assert_eq!(fields.date_time_original, "2025:05:24 23:25:00");
+    }
+
+    #[test]
+    fn batch_privacy_strip_clears_sensitive_fields_but_keeps_orientation() {
+        let mut fields = EditFields {
+            artist: "Alice".to_string(),
+            make: "SONY".to_string(),
+            model: "ILCE-7M4".to_string(),
+            lens_model: "FE 35mm F1.4 GM".to_string(),
+            gps_latitude: "31.23".to_string(),
+            gps_longitude: "121.47".to_string(),
+            orientation: 6,
+            ..Default::default()
+        };
+        let draft = BatchEditDraft {
+            strip_all_privacy: true,
+            ..Default::default()
+        };
+        draft.apply_to(&mut fields);
+        assert!(fields.artist.is_empty());
+        assert!(fields.make.is_empty());
+        assert!(fields.lens_model.is_empty());
+        assert!(fields.gps_latitude.is_empty());
+        assert_eq!(fields.orientation, 6);
+    }
+
+    #[test]
+    fn batch_template_loads_non_empty_gear_and_gps() {
+        let src = EditFields {
+            make: "Panasonic".to_string(),
+            model: "DC-S1".to_string(),
+            focal_length: "50".to_string(),
+            gps_latitude: "36.0663".to_string(),
+            gps_longitude: "120.3777".to_string(),
+            ..Default::default()
+        };
+        let mut draft = BatchEditDraft::default();
+        let count = draft.load_template_from(&src);
+        assert_eq!(count, 4);
+        assert!(draft.apply_make && draft.make == "Panasonic");
+        assert!(draft.apply_gps && draft.gps_latitude == "36.0663");
+    }
+}
