@@ -6,7 +6,9 @@
 
 A local-first metadata workbench for photos and videos, built with Rust and `egui`. It reads ordinary folders and SMB/UNC shares directly, with no database, WebView, or cloud account. Scanning, thumbnails, duplicate detection, batch EXIF writing and watermarking all run locally (only the optional GPS map picker fetches keyless open map tiles and Nominatim geocoding on demand).
 
-Current version: `0.1.0`. Windows is the primary development and test platform; macOS and Linux share the same code with platform-specific adapters.
+Current version: `0.2.0`. Windows is the primary development and test platform; Linux and macOS share the same native codebase with automated tri-platform release builds via GitHub Actions.
+
+> **What's new in v0.2.0**: Dual Light/Dark frosted-acrylic UI · Keyless 5-style interactive online map GPS picker (Golden Dark / Dark Gray / Light Gray / OSM / Satellite + Nominatim place search) · Multi-threaded Rust batch EXIF writer, timestamp shift, full privacy scrub, template extraction & double-confirmed Recycle Bin deletion · Rewritten `v2` vision deduplication engine & 1600 px HD side-by-side compare workspace · Full-screen Lightbox with mouse Back button & blank-margin exit.
 
 [![Exif Studio browse view](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/index.en.html)
 
@@ -18,8 +20,9 @@ Prebuilt binaries are published on the [Releases](https://github.com/for404cat/e
 | --- | --- | --- |
 | Windows 10/11 x64 | `exif-studio-v*-x86_64-windows.zip` | Unzip and run; no installer or runtime needed |
 | Linux x64 | `exif-studio-v*-x86_64-linux.tar.gz` | glibc 2.35+ (Ubuntu 22.04 / Debian 12 or newer), X11 or Wayland desktop, CJK fonts |
+| macOS Apple Silicon (arm64) | `exif-studio-v*-arm64-macos.tar.gz` | macOS 13+, unzip and run (unsigned binary: allow in Privacy & Security if prompted) |
 
-macOS currently requires building from source. Every archive ships with a matching `.sha256` file; the combined list is in `SHA256SUMS.txt` on the release page.
+Every archive ships with a matching `.sha256` file; the combined list is in `SHA256SUMS.txt` on the release page.
 
 ## Features
 
@@ -208,12 +211,12 @@ See [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md) for the scan pipeline, ca
 
 ## Known limitations
 
-- dHash detects near-duplicates such as bursts, copies and small crops. It is not semantic search.
+- Perceptual hashing (pHash + H+V dHash) and the YCbCr color grid detect near-duplicates such as bursts, copies, exposure shifts and small crops; it is not semantic search.
 - Video is read-only; Linux/macOS posters rely on system tools or external programs (Quick Look, ffmpeg).
 - The LSB watermark is not robust against strong lossy processing, and the passphrase is not encryption.
 - The UI is currently Chinese only; localization is not implemented yet.
 - The local API is a read-only snapshot refreshed at most once per second. It does not expose thumbnails or full EXIF groups.
-- Low GPU usage during duplicate detection is expected: dHash and quality scoring run on the CPU.
+- Low GPU usage during duplicate detection is expected: SHA-256, pHash/dHash and ROI optical sharpness run on CPU threads.
 
 ## License
 

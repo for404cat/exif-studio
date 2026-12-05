@@ -21,7 +21,7 @@ const MAX_TILE_TEXTURES: usize = 220;
 const MAX_TILE_UPLOADS_PER_FRAME: usize = 8;
 const MAX_QUEUE_LEN: usize = 48;
 const USER_AGENT: &str =
-    "ExifStudio/0.1 (local EXIF workbench; +https://github.com/for404cat/exif-studio)";
+    "ExifStudio/0.2 (local EXIF workbench; +https://github.com/for404cat/exif-studio)";
 
 /// 地图视觉样式：100% 免费免 Key 公共瓦片源，深色默认「黑金道路」（致敬 Cellular-Z GOLDEN），浅色默认「晨露」。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

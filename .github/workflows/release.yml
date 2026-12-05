@@ -48,6 +48,9 @@ jobs:
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             artifact: linux-x86_64
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: macos-arm64
 
     steps:
       - uses: actions/checkout@v5
@@ -106,6 +109,19 @@ jobs:
           cat "$name.tar.gz.sha256"
           file "$name/exif-studio"
 
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          version="${{ needs.meta.outputs.version }}"
+          name="exif-studio-v$version-arm64-macos"
+          mkdir -p "$name"
+          cp "target/${{ matrix.target }}/release/exif-studio" "$name/"
+          cp README.md README.en.md CHANGELOG.md LICENSE "$name/"
+          tar -czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          cat "$name.tar.gz.sha256"
+          file "$name/exif-studio"
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -131,7 +147,6 @@ jobs:
         run: |
           cd dist
           cat *.sha256 | tee SHA256SUMS.txt
-          rm -f *.sha256
           ls -lh
 
       - name: Create release
@@ -144,9 +159,8 @@ jobs:
           append_body: |
             ## 下载说明
 
-            - **Windows 10/11 x64**：解压 zip，直接运行 `exif-studio.exe`。不需要安装，不需要运行库。
-            - **Linux x64**：解压 tar.gz 后执行 `./exif-studio`。需要 glibc 2.35 及以上（Ubuntu 22.04 / Debian 12 / Fedora 36 或更新），以及 X11 或 Wayland 桌面。除 glibc 外没有硬链接的图形库依赖，X11/Wayland/GL 在运行时加载。
+            - **Windows 10/11 x64**：解压 `exif-studio-v*-x86_64-windows.zip`，直接运行 `exif-studio.exe`。不需要安装，不需要运行库。
+            - **Linux x64**：解压 `exif-studio-v*-x86_64-linux.tar.gz` 后执行 `./exif-studio`。需要 glibc 2.35 及以上（Ubuntu 22.04 / Debian 12 / Fedora 36 或更新）、X11 或 Wayland 桌面，以及中文字体（Noto Sans CJK / 文泉驿等）；文件选择器依赖 `xdg-desktop-portal`。
+            - **macOS Apple Silicon (arm64)**：解压 `exif-studio-v*-arm64-macos.tar.gz` 后运行 `./exif-studio`（首次从终端打开若遇未签名拦截，可在系统设置「隐私与安全性」中放行或执行 `xattr -dr com.apple.quarantine ./exif-studio`）。
 
-            Linux 还需要中文字体（Noto Sans CJK、文泉驿等）；文件选择器依赖 xdg-desktop-portal 或桌面环境自带的目录选择能力。
-
-            每个压缩包都有对应的 `.sha256`，合并清单见 `SHA256SUMS.txt`。
+            每个压缩包都附带对应的 `.sha256`，合并校验清单见 `SHA256SUMS.txt`。

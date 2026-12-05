@@ -6,7 +6,9 @@
 
 本地运行的照片/视频元数据工作台，使用 Rust 和 `egui` 原生绘制。它直接读取普通目录或 SMB/UNC 共享，不依赖数据库、WebView 或云端账号；扫描、缩略图、查重、批量 EXIF 写入、水印都在本机完成（仅 GPS 地图选点按需拉取免 Key 开源地图瓦片与 Nominatim 地名检索）。
 
-当前版本 `0.1.0`，Windows 是主要开发和测试平台，macOS/Linux 共用同一套代码并保留平台适配。
+当前版本 `0.2.0`，Windows 是主要开发和测试平台，Linux 与 macOS 共用同一套原生代码并由 GitHub Actions 自动构建三端预编译包。
+
+> **v0.2.0 核心升级**：全新「晨露 / 夜露」浅深双主题与磨砂亚克力界面 · 免 Key 五样式在线地图 GPS 选点（黑金 / 夜露 / 晨露 / 详图 / 卫星 + 中文地名搜索） · Rust 多线程并发批量 EXIF 写入 / 拍摄时间偏移 / 全量隐私脱敏 / 模板提取 / 回收站二次确认删除 · `v2` 视觉查重引擎与 1600px 真高清双栏对比工作台 · 大图灯箱与鼠标侧键 / 空白区返回。
 
 [![Exif Studio 浏览界面](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/)
 
@@ -18,8 +20,9 @@
 | --- | --- | --- |
 | Windows 10/11 x64 | `exif-studio-v*-x86_64-windows.zip` | 解压即用，无需安装或运行库 |
 | Linux x64 | `exif-studio-v*-x86_64-linux.tar.gz` | glibc 2.35+（Ubuntu 22.04 / Debian 12 及更新），X11 或 Wayland 桌面，中文字体 |
+| macOS Apple Silicon (arm64) | `exif-studio-v*-arm64-macos.tar.gz` | macOS 13+，解压运行（未签名包首次运行可在系统设置放行） |
 
-macOS 目前需要从源码构建。每个压缩包都附带对应的 `.sha256` 校验文件，合并清单见发布页的 `SHA256SUMS.txt`。
+每个压缩包都附带对应的 `.sha256` 校验文件，合并清单见发布页的 `SHA256SUMS.txt`。
 
 ## 功能
 
@@ -208,12 +211,12 @@ src/
 
 ## 已知限制
 
-- dHash 只能识别连拍、副本、轻微裁剪等近似重复，不是语义搜索。
+- 感知哈希（pHash + H+V dHash）与 YCbCr 色彩网格用于识别连拍、副本、轻度曝光漂移与小幅裁剪，不是语义搜索。
 - 视频只读；Linux/macOS 封面依赖系统或外部工具（Quick Look、ffmpeg）。
 - LSB 水印不抗强有损处理，口令不是加密。
 - 界面目前只有中文，多语言尚未实现。
 - 本地 API 是只读快照，最多每秒刷新一次，不提供缩略图和完整 EXIF 分组。
-- 查重时 GPU 占用低是正常的：dHash 和画质评分在 CPU 上计算。
+- 查重时 GPU 占用低是正常的：SHA-256、pHash/dHash 与 ROI 光学锐度均在 CPU 多线程计算。
 
 ## 许可证
 

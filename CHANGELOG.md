@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 计划中
+
+- 编辑操作的撤销/重做。
+- 搜索语法与保存的筛选（智能相册）。
+- 目录变更监听与增量刷新。
+
+## [0.2.0] - 2026-12-06
+
+界面、查重引擎、批量工作台与地图定位大版本升级，并新增 Windows / Linux / macOS 三端预编译发布。
+
 ### 新增
 
 - **全新「白露未晞」双主题视觉重构**：支持浅色「晨露」与深色「夜露」一键切换、克制磨砂亚克力卡片、矢量太阳/新月图标、180ms 视图过渡动画与全站统一按钮控件规范。
@@ -13,7 +23,7 @@
 - **在线免 Key 开源地图选点**：单图与批量 GPS 编辑内嵌交互式地图及全屏选点弹窗，支持 Nominatim 中文地名检索与 `纬度, 经度` 直达，提供黑金 / 夜露 / 晨露 / 详图 / 卫星 5 种免 Key 公共瓦片源与本地缓存（Windows 原生 WinHTTP 自动跟随系统代理，Unix 使用系统 `curl`）。
 - **全幅 1600px 查重高清对比工作台**：重构查重交互，单击聚焦、双击或点「高清对比」进入双栏 1600px 真高清同步缩放对比，左图下方切换分组、右图下方切换候选图、底部胶片带自由点选并支持互换保留基准。
 - **全屏大图灯箱与浏览器式返回交互**：支持 `Space` / 点击预览进入灯箱，大图灯箱、查重对比、大地图选点及弹窗均支持 `Esc`、`Alt+←`、鼠标侧键后退以及点击空白区域返回。
-- **GitHub Actions 自动发布流水线**：新增 Windows/Linux 发布构建工作流（`.github/workflows/release.yml`）。
+- **GitHub Actions 三端自动发布流水线**：新增 Windows x64、Linux x64 与 macOS arm64 自动编译打包与校验发布工作流（`.github/workflows/release.yml`）。
 
 ### 优化与重构
 
@@ -26,13 +36,6 @@
 - 修复嵌入式地图及缩放画布在 `ScrollArea` 内滚动滚轮时的滚动穿透（Scroll Chaining）问题。
 - 修复底层氛围画布在 `egui 0.37` 中因独立 `Order::Background` 图层覆盖面板的问题及非法预乘半透明色。
 - 修复时间轴最左侧日期被裁剪、多选复选框对勾偏移及 Windows 字体下主题切换图标缺字问题。
-
-### 计划中
-
-- 编辑操作的撤销/重做。
-- 搜索语法与保存的筛选（智能相册）。
-- 目录变更监听与增量刷新。
-- macOS 发布产物。
 
 ## [0.1.0] - 2026-11-16
 
@@ -60,5 +63,6 @@
 - 视频元数据只读；Linux/macOS 的视频封面依赖外部工具。
 - 本版本仅提供源码构建，没有预编译产物。
 
-[Unreleased]: https://github.com/for404cat/exif-studio/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/for404cat/exif-studio/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/for404cat/exif-studio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/for404cat/exif-studio/releases/tag/v0.1.0
