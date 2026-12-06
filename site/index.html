@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lumina EXIF（白露影像台）— 本地照片与视频元数据工作台</title>
-  <meta name="description" content="Lumina EXIF（白露影像台，原 Exif Studio）是一个用 Rust 和 egui 编写的本地照片/视频元数据工作台：浅深双主题、免 Key 在线地图 GPS 选点、多线程批量 EXIF 编辑、v2 视觉查重与 1600px 高清对比。">
-  <meta name="theme-color" content="#0b1019">
+  <meta name="description" content="Lumina EXIF（白露影像台）用 Rust 和 egui 原生编写，直接打开本地目录或 SMB 共享即可批量编辑 EXIF、地图选点、查重挑片和查看统计。">
+  <meta name="theme-color" content="#0c0f14">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Lumina EXIF（白露影像台）— 本地照片与视频元数据工作台">
-  <meta property="og:description" content="直接打开目录或 SMB 共享，浏览、多线程批量编辑 EXIF、地图选点、v2 查重高清对比与统计。Rust + egui，无 WebView，无遥测。">
+  <meta property="og:description" content="纯 Rust 原生单文件照片与视频元数据工具：多线程批量 EXIF、免 Key 开源地图选点、v2 查重与 1600px 高清对比，零遥测。">
   <meta property="og:url" content="https://for404cat.github.io/lumina-exif/">
   <meta property="og:image" content="https://for404cat.github.io/lumina-exif/assets/social-preview.png">
   <meta property="og:locale" content="zh_CN">
@@ -17,29 +17,28 @@
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/browse.webp" fetchpriority="high">
   <link rel="stylesheet" href="assets/style.css">
-  <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">跳到正文</a>
 
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="index.html" aria-label="Lumina EXIF 首页">
-        <img src="assets/icon.svg" alt="" width="34" height="34">
-        <span>Lumina EXIF<small>白露影像台 · 本地元数据工作台</small></span>
+        <img src="assets/icon.svg" alt="" width="28" height="28">
+        <span>Lumina EXIF<small>白露影像台</small></span>
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="#features">功能</a>
-        <a href="#how">工作方式</a>
-        <a href="#screens">界面</a>
+        <a href="#bench">性能与结构</a>
+        <a href="#views">更多视图</a>
         <a href="#build">构建</a>
         <a href="#docs">文档</a>
       </nav>
       <div class="header-actions">
         <a class="lang" href="index.en.html" hreflang="en">EN</a>
-        <a class="button ghost" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
+        <a class="btn subtle" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
-          查看源码
+          GitHub
         </a>
       </div>
     </div>
@@ -48,220 +47,220 @@
   <main id="main">
     <section class="hero">
       <div class="wrap">
-        <div class="hero-copy" data-reveal>
-          <div class="kicker"><i></i>Rust · egui · 本地优先 · v0.2.0</div>
-          <h1>把硬盘和共享里的照片，<br><span>变成可查的档案。</span></h1>
-          <p class="lead">Lumina EXIF（白露影像台）是一个本地运行的照片与视频元数据工作台。直接打开目录或 SMB 共享，浏览、多线程批量编辑 EXIF、地图选点、视觉查重高清对比和统计，不需要导入数据库，也不上传任何文件。</p>
-          <div class="hero-actions">
-            <a class="button primary" href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">
-              下载预编译包
-            </a>
-            <a class="button" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
-              查看 GitHub
-            </a>
-            <a class="button ghost" href="#build">从源码构建</a>
+        <div class="hero-top">
+          <div>
+            <p class="meta-line">RUST · EGUI · <strong>v0.2.0</strong> · WINDOWS / LINUX / MACOS</p>
+            <h1>打开文件夹就能用的<br>照片与视频元数据工作台。</h1>
+            <p class="lead">Lumina EXIF（白露影像台）是一个本地原生桌面工具，单个约 20 MB 可执行文件。直接挂载本地目录或 NAS/SMB 共享，批量改 EXIF、地图点选 GPS、连拍查重与高清对比，不导入数据库，不走 WebView，也没有任何遥测。</p>
+            <div class="hero-actions">
+              <a class="btn primary" href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">下载预编译包</a>
+              <a class="btn" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">查看源码</a>
+              <a class="btn subtle" href="#build">从源码构建</a>
+            </div>
           </div>
-          <ul class="facts">
-            <li><strong>39,496</strong>文件 SMB 压测</li>
-            <li><strong>37.1 s</strong>完整扫描</li>
-            <li><strong>0</strong>上传或遥测</li>
-          </ul>
+          <dl class="spec-box" aria-label="关键参数">
+            <div class="spec-row"><dt>实测 SMB 扫描</dt><dd>39,496 文件 / 37.1s</dd></div>
+            <div class="spec-row"><dt>单文件体积</dt><dd>~20 MB (Windows)</dd></div>
+            <div class="spec-row"><dt>数据库 / 云端</dt><dd>无导入 · 零上传</dd></div>
+            <div class="spec-row"><dt>开源协议</dt><dd>MIT License</dd></div>
+          </dl>
         </div>
 
-        <div class="hero-shot" data-reveal style="--d:.08s">
-          <div class="app-frame">
-            <img src="assets/browse.webp" width="1800" height="1221" alt="Lumina EXIF 夜露深色浏览界面：左侧缩略图网格与时间轴，右侧照片预览和 EXIF 摘要">
+        <div class="showcase" aria-label="界面真实截图预览">
+          <div class="showcase-bar">
+            <div class="tabs" role="tablist" aria-label="切换软件视图">
+              <button class="tab-btn" type="button" role="tab" aria-selected="true" data-shot-tab="dark"><span>01</span>浏览 · 夜露深色</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-shot-tab="light"><span>02</span>浏览 · 晨露浅色</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-shot-tab="stats"><span>03</span>影像统计</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-shot-tab="duplicates"><span>04</span>查重与优选</button>
+            </div>
+            <a class="raw-link" data-shot-raw href="assets/browse.webp" target="_blank" rel="noreferrer">查看原图 ↗</a>
           </div>
-          <div class="frame-note">
-            <span>夜露深色 · 浏览 · 预览 · EXIF 详情</span>
-            <span>真实界面截图 · Windows</span>
+
+          <div class="showcase-stage">
+            <figure class="shot-panel" data-shot-panel="dark" data-shot-href="assets/browse.webp">
+              <img src="assets/browse.webp" width="1800" height="1221" alt="Lumina EXIF 夜露深色浏览界面">
+              <figcaption class="shot-caption">
+                <div><strong>夜露深色浏览视图</strong>左侧虚拟滚动网格与可拖动时间轴，右侧实时预览、EXIF 摘要和批量模板入口。</div>
+                <span class="dim">Windows · 1800×1221</span>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" data-shot-panel="light" data-shot-href="assets/browse-light.webp" hidden>
+              <img src="assets/browse-light.webp" width="1800" height="1221" loading="lazy" alt="Lumina EXIF 晨露浅色浏览界面">
+              <figcaption class="shot-caption">
+                <div><strong>晨露浅色主题</strong>顶栏一键在夜露深色与晨露浅色之间切换，柔灰预览底槽避免白底刺眼。</div>
+                <span class="dim">Windows · 1800×1221</span>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" data-shot-panel="stats" data-shot-href="assets/stats.webp" hidden>
+              <img src="assets/stats.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF 影像统计仪表盘">
+              <figcaption class="shot-caption">
+                <div><strong>影像统计仪表盘</strong>基于当前目录元数据实时聚合年份、月度、格式与相机分布，支持一键导出 CSV / JSON 清单。</div>
+                <span class="dim">Windows · 1800×1126</span>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" data-shot-panel="duplicates" data-shot-href="assets/duplicates.webp" hidden>
+              <img src="assets/duplicates.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF 查重与画质优选界面">
+              <figcaption class="shot-caption">
+                <div><strong>v2 视觉查重与优选</strong>区分完全重复与连拍相似组，按锐度/分辨率自动标出优选，双击进入 1600px 双栏同步缩放对比。</div>
+                <span class="dim">Windows · 1800×1126</span>
+              </figcaption>
+            </figure>
           </div>
         </div>
       </div>
     </section>
 
     <section class="section" id="features">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">核心能力</p>
-          <h2>从缩略图到 EXIF，再到重复组。</h2>
-          <p class="lead">功能围绕本地文件工作。缓存可以随时删除，照片和视频不会被移动或上传。</p>
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Capabilities</span>
+          <h2>把日常整理照片最费劲的几件事做到顺手。</h2>
+          <p>所有操作直接围绕原始文件进行。缩略图、元数据和视觉指纹缓存随时可以删除，不会动你的目录结构。</p>
         </div>
-        <div class="feature-grid">
-          <article class="feature" data-reveal style="--d:.02s">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-            </div>
-            <h3>双主题浏览与灯箱</h3>
-            <p>晨露浅色 / 夜露深色一键切换，多标签页、虚拟滚动网格、时间轴与全屏大图灯箱，支持鼠标侧键返回。</p>
+        <div class="feature-list">
+          <article class="feature-item">
+            <div class="feature-num">01 / BROWSE</div>
+            <h3>多标签浏览与大图灯箱</h3>
+            <p>支持多文件夹标签页、虚拟滚动网格、连续缩放、时间轴定位与 <code>Ctrl/Shift</code> 多选；按 <code>Space</code> 进灯箱，支持鼠标侧键后退与点击空白处退出。</p>
           </article>
-          <article class="feature" data-reveal style="--d:.06s">
-            <div class="icon teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
-            </div>
-            <h3>批量 EXIF 与地图选点</h3>
-            <p>Rust 多线程并发写入、时间相对偏移、一键隐私脱敏、模板提取，以及免 Key 五样式在线开源地图 GPS 选点。</p>
+          <article class="feature-item">
+            <div class="feature-num">02 / BATCH EXIF</div>
+            <h3>多线程批量编辑与隐私脱敏</h3>
+            <p>Rust <code>std::thread::scope</code> 并发写入 EXIF（提速 4–8×），支持 <code>±天/时/分/秒</code> 拍摄时间偏移、模板提取、一键全量隐私脱敏，写入前默认生成 <code>.bak</code> 备份。</p>
           </article>
-          <article class="feature" data-reveal style="--d:.1s">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12.1V21"/></svg>
-            </div>
-            <h3>v2 查重与高清对比</h3>
-            <p>SHA-256 + DCT pHash + 双轴 dHash + YCbCr 色彩网格 + 5-ROI 锐度评分，支持 1600px 双栏同步缩放对比。</p>
+          <article class="feature-item">
+            <div class="feature-num">03 / MAP GPS</div>
+            <h3>免 Key 五样式开源地图选点</h3>
+            <p>单图与批量编辑内嵌交互小地图，可展开全屏大地图搜索中文地名（Nominatim）或输入坐标直达；内置黑金、夜露、晨露、详图、卫星 5 种公共瓦片源并缓存到本地。</p>
           </article>
-          <article class="feature" data-reveal style="--d:.02s">
-            <div class="icon teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor" stroke="none"/></svg>
-            </div>
-            <h3>视频只读</h3>
-            <p>MP4/MOV 容器元数据、帧率、分辨率和封面。交给外部播放器前会先确认，不会误触跳走。</p>
+          <article class="feature-item">
+            <div class="feature-num">04 / DEDUPE</div>
+            <h3>v2 查重与 1600px 高清对比</h3>
+            <p>结合 SHA-256 精确匹配、32×32 DCT pHash、双轴 dHash、4×4 YCbCr 色彩网格与 5-ROI 锐度评分；4 档严格度即时重聚类，双击切入 1600px 同步缩放双栏对比台。</p>
           </article>
-          <article class="feature" data-reveal style="--d:.06s">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 8.5 7 10 4.1-1.5 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-            </div>
-            <h3>隐写水印</h3>
-            <p>生成 LSB 水印 PNG 副本，不改原图。本机视觉索引支持截图、缩放和二次压缩后的识别。</p>
+          <article class="feature-item">
+            <div class="feature-num">05 / VIDEO &amp; WATERMARK</div>
+            <h3>视频只读解析与 LSB 隐写水印</h3>
+            <p>纯 Rust 解析 MP4/MOV/3GP 容器元数据与封面，外部播放前先确认；隐写水印始终生成新 PNG 副本不改原图，并带本机视觉索引支持二次压缩识别。</p>
           </article>
-          <article class="feature" data-reveal style="--d:.1s">
-            <div class="icon teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 8 4 12l4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
-            </div>
-            <h3>本地 API</h3>
-            <p>可选的只读 HTTP 接口，仅监听 127.0.0.1，Bearer Token 鉴权，只返回已打开目录中的元数据。</p>
+          <article class="feature-item">
+            <div class="feature-num">06 / SAFETY &amp; API</div>
+            <h3>二次确认回收站与本地只读 API</h3>
+            <p>批量清理默认移入系统回收站或安全隔离目录；可选开启仅监听 <code>127.0.0.1</code> 的 Bearer 鉴权只读 HTTP 接口，供本地脚本查询已打开目录的元数据。</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="section" id="how">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">工作方式</p>
-          <h2>先把目录变成条目，再把条目变成结论。</h2>
-          <p class="lead">扫描、解码和查重都在 UI 线程之外。界面只轮询结果，并在必要时合并重绘。</p>
+    <section class="section" id="bench">
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Architecture</span>
+          <h2>扫描、解码和查重全在后台跑。</h2>
+          <p>在 Windows 环境下通过 SMB 直接打开 37,215 张图片 + 2,281 个视频的目录实测：发现进度 1 秒内出数，37.1 秒完成首次全量解析，窗口拖动保持毫秒级响应。</p>
         </div>
-        <div class="steps" data-reveal>
-          <article class="step">
-            <span class="step-num">01 / DISCOVER</span>
-            <h3>只读目录项</h3>
-            <p>发现阶段不读取文件元数据，每 180ms 推送一次进度。网络共享也能在 1 秒内看到数量。</p>
-          </article>
-          <article class="step">
-            <span class="step-num">02 / PARSE</span>
-            <h3>并行解析</h3>
-            <p>最多 24 个线程读取大小、时间和 EXIF；视频容器由纯 Rust 解析器处理，结果按文件名顺序回填。</p>
-          </article>
-          <article class="step">
-            <span class="step-num">03 / CACHE</span>
-            <h3>缓存可丢弃</h3>
-            <p>元数据、视觉指纹和缩略图分三层缓存。删除缓存只会触发重新读取，不影响原始文件。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="screens">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">界面</p>
-          <h2>统计不是报表，查重不是黑盒。</h2>
-          <p class="lead">图表直接基于当前目录的扫描结果；重复组会显示相似度、张数和自动优选，不会自动删除任何照片。</p>
-        </div>
-        <div class="gallery">
-          <figure data-reveal style="--d:.02s">
-            <a href="assets/browse-light.webp" aria-label="查看晨露浅色主题大图">
-              <img src="assets/browse-light.webp" width="1800" height="1221" loading="lazy" alt="Lumina EXIF 晨露浅色浏览界面：柔灰画廊预览与 EXIF 摘要">
-            </a>
-            <figcaption><strong>晨露浅色主题</strong><span>柔灰画廊 · 磨砂卡片 · 实时切换</span></figcaption>
-          </figure>
-          <figure data-reveal style="--d:.06s">
-            <a href="assets/stats.webp" aria-label="查看统计界面大图">
-              <img src="assets/stats.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF 统计界面：格式、年份、月份与相机型号分布">
-            </a>
-            <figcaption><strong>影像统计</strong><span>格式 · 年份 · 月度 · 相机 · CSV/JSON 导出</span></figcaption>
-          </figure>
-          <figure class="wide" data-reveal style="--d:.1s">
-            <a href="assets/duplicates.webp" aria-label="查看查重界面大图">
-              <img src="assets/duplicates.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF v2 查重界面：精确重复、相似连拍、质量优选与高清对比入口">
-            </a>
-            <figcaption><strong>v2 照片查重与高清对比</strong><span>SHA-256 · DCT pHash · 5-ROI 锐度 · 1600px 同步缩放对比台</span></figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="performance">
-      <div class="wrap">
-        <div class="perf-panel" data-reveal>
-          <div>
-            <p class="eyebrow">性能基线</p>
-            <h2>39,496 个文件，37.1 秒扫描。</h2>
-            <p>在一台 Windows 机器上通过 SMB 打开含 37,215 张图片、2,281 个视频的目录：约 37 秒完成第一次扫描，1 秒内出现发现进度；连续缩放窗口后，UI 线程仍保持毫秒级响应。具体数字会随网络和磁盘变化，但“发现与解析分离、缓存可丢弃”的结构不变。</p>
+        <div>
+          <div class="bench-grid">
+            <div class="bench-cell"><strong>39,496</strong><span>SMB 实测文件数</span></div>
+            <div class="bench-cell"><strong>37.1 s</strong><span>首次完整扫描</span></div>
+            <div class="bench-cell"><strong>24</strong><span>并行元数据线程</span></div>
+            <div class="bench-cell"><strong>8 / frame</strong><span>纹理上传上限</span></div>
           </div>
-          <div class="metrics">
-            <div class="metric"><strong>39,496</strong><span>文件</span></div>
-            <div class="metric teal"><strong>37.1 s</strong><span>首次扫描</span></div>
-            <div class="metric teal"><strong>24</strong><span>元数据线程</span></div>
-            <div class="metric"><strong>6 / frame</strong><span>纹理上传上限</span></div>
-          </div>
+          <ul class="notes-list">
+            <li><strong>发现与解析分离</strong>：第一阶段只读目录项，每 180ms 推送一次计数；第二阶段按需并发读文件大小、时间与 EXIF，网络盘也不卡界面。</li>
+            <li><strong>三层可丢弃缓存</strong>：元数据（<code>metadata.json</code>）、视觉指纹（<code>vision.json</code>）、缩略图与地图瓦片分目录存储，按文件大小和修改时间自动失效。</li>
+            <li><strong>默认保守写入</strong>：遇到无法安全解析的容器结构直接拒绝写入并明确报错，不静默破坏原图。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="views">
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Views</span>
+          <h2>统计与查重界面一览。</h2>
+          <p>点击任意截图可直接查看原图。顶部视图台还可以原地切换夜露深色与晨露浅色主题。</p>
+        </div>
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <a href="assets/stats.webp" target="_blank" rel="noreferrer" aria-label="查看统计界面原图">
+              <img src="assets/stats.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF 统计视图">
+            </a>
+            <figcaption><strong>影像统计</strong><span>年份 · 月度 · 相机 · CSV/JSON</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <a href="assets/duplicates.webp" target="_blank" rel="noreferrer" aria-label="查看查重界面原图">
+              <img src="assets/duplicates.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF 查重视图">
+            </a>
+            <figcaption><strong>v2 查重与优选</strong><span>严格度切换 · 高清对比</span></figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
     <section class="section" id="build">
-      <div class="wrap build-grid">
-        <div data-reveal>
-          <p class="eyebrow">构建</p>
-          <h2>构建只需要 Rust。</h2>
-          <p>要求 Rust stable 1.85+。Windows 是主要开发和测试平台，macOS/Linux 共用同一套代码；Linux 需要常见的 X11/Wayland 桌面依赖和中文字体。</p>
-          <ul>
-            <li>没有数据库、WebView 或前端构建链</li>
-            <li>仓库不提交测试照片，样例可本地生成</li>
-            <li>EXIF 写入默认创建 .bak 备份</li>
-          </ul>
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Build</span>
+          <h2>只需要 Rust 1.85+。</h2>
+          <p>Windows、Linux 和 macOS 共用同一套 Rust 代码，不需要 Node.js、数据库或前端打包链。预编译包可直接从 GitHub Releases 下载。</p>
         </div>
-        <div class="code" data-reveal style="--d:.08s">
-          <div class="code-head"><i></i><i></i><i></i><button class="copy" type="button" data-copy="#build-code" data-copied="已复制" data-failed="复制失败">复制</button></div>
-          <pre id="build-code"><span class="comment"># 克隆并运行</span>
-<span class="command">git clone</span> https://github.com/for404cat/lumina-exif.git
-<span class="command">cd</span> lumina-exif
-<span class="command">cargo run</span> --release -- "D:\Photos"
+        <div>
+          <div class="code-block">
+            <div class="code-head">
+              <span>shell</span>
+              <button class="copy-btn" type="button" data-copy="#build-code" data-copied="已复制" data-failed="复制失败">复制</button>
+            </div>
+            <pre id="build-code"><span class="comment"># 克隆并运行</span>
+<span class="cmd">git clone</span> https://github.com/for404cat/lumina-exif.git
+<span class="cmd">cd</span> lumina-exif
+<span class="cmd">cargo run</span> --release -- "D:\Photos"
 
-<span class="comment"># 生成测试素材（不提交）</span>
-<span class="command">cargo run</span> --example make_samples
+<span class="comment"># 直接打开统计 / 查重视图，或临时指定浅色主题</span>
+<span class="cmd">cargo run</span> --release -- "D:\Photos" --stats
+<span class="cmd">cargo run</span> --release -- "D:\Photos" --duplicates
+<span class="cmd">cargo run</span> --release -- "D:\Photos" --light
 
-<span class="comment"># 质量检查</span>
-<span class="command">cargo fmt</span> --check
-<span class="command">cargo clippy</span> --all-targets -- -D warnings
-<span class="command">cargo test</span> --all-targets</pre>
+<span class="comment"># 生成本地测试素材（已 gitignore）与质量检查</span>
+<span class="cmd">cargo run</span> --example make_samples
+<span class="cmd">cargo fmt</span> --check &amp;&amp; <span class="cmd">cargo clippy</span> --all-targets -- -D warnings &amp;&amp; <span class="cmd">cargo test</span> --all-targets</pre>
+          </div>
+          <ul class="build-notes">
+            <li>Windows x64 / Linux x64 / macOS arm64 自动构建发布</li>
+            <li>Cargo 包名与二进制名保持 <code>exif-studio</code></li>
+            <li>配置文件与缓存默认存放在系统应用目录</li>
+          </ul>
         </div>
       </div>
     </section>
 
     <section class="section" id="docs">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">继续阅读</p>
-          <h2>给维护者看的文档。</h2>
-          <p class="lead">功能说明之外，仓库还记录了线程模型、状态不变量、缓存失效规则和新增功能的操作步骤。</p>
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Documentation</span>
+          <h2>给维护者和二次开发者的文档。</h2>
+          <p>仓库内整理了线程模型、状态不变量、缓存失效规则、本地 API 说明以及发布检查表。</p>
         </div>
-        <div class="doc-grid">
-          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noreferrer" data-reveal style="--d:.02s">
-            <span>Architecture</span>
+        <div class="doc-list">
+          <a class="doc-item" href="https://github.com/for404cat/lumina-exif/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noreferrer">
+            <span>docs/ARCHITECTURE.md</span>
             <h3>架构与实现</h3>
-            <p>扫描、缓存、缩略图、查重算法、线程模型与性能约束。</p>
+            <p>扫描流水线、缓存策略、查重算法与性能边界。</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/DEVELOPMENT.md" target="_blank" rel="noreferrer" data-reveal style="--d:.06s">
-            <span>Development</span>
+          <a class="doc-item" href="https://github.com/for404cat/lumina-exif/blob/main/docs/DEVELOPMENT.md" target="_blank" rel="noreferrer">
+            <span>docs/DEVELOPMENT.md</span>
             <h3>开发与维护</h3>
-            <p>调试、测试素材、扩展格式/字段/视图、发布检查表。</p>
+            <p>调试方式、扩展格式/字段/视图与发布流程。</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/API.md" target="_blank" rel="noreferrer" data-reveal style="--d:.1s">
-            <span>Local API</span>
-            <h3>本地 API</h3>
-            <p>只读端点、查询参数、返回结构和安全边界。</p>
+          <a class="doc-item" href="https://github.com/for404cat/lumina-exif/blob/main/docs/API.md" target="_blank" rel="noreferrer">
+            <span>docs/API.md</span>
+            <h3>本地只读 API</h3>
+            <p>127.0.0.1 端点定义、鉴权方式与安全边界。</p>
           </a>
         </div>
       </div>
@@ -270,12 +269,13 @@
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <span>Lumina EXIF（白露影像台）0.2.0 · MIT License · 无遥测</span>
+      <span>Lumina EXIF（白露影像台）· v0.2.0 · MIT License</span>
       <div class="footer-links">
         <a href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">Releases</a>
         <a href="https://github.com/for404cat/lumina-exif/blob/main/README.md" target="_blank" rel="noreferrer">README</a>
         <a href="index.en.html" hreflang="en">English</a>
-        <a href="https://github.com/for404cat/lumina-exif/blob/main/SECURITY.md" target="_blank" rel="noreferrer">安全</a>
+        <a href="https://github.com/for404cat/lumina-exif/blob/main/SECURITY.md" target="_blank" rel="noreferrer">安全说明</a>
       </div>
     </div>
   </footer>

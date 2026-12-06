@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lumina EXIF — Local-first photo and video metadata workbench</title>
-  <meta name="description" content="Lumina EXIF (formerly Exif Studio) is a local-first photo and video metadata workbench built with Rust and egui: Light/Dark themes, keyless map GPS picker, multi-threaded batch EXIF editing and 1600 px HD duplicate compare.">
-  <meta name="theme-color" content="#0b1019">
+  <meta name="description" content="Lumina EXIF is a native Rust + egui metadata workbench for local folders and SMB shares: multi-threaded batch EXIF, keyless open-map GPS picker, v2 deduplication and 1600px HD compare.">
+  <meta name="theme-color" content="#0c0f14">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Lumina EXIF — Local-first photo and video metadata workbench">
-  <meta property="og:description" content="Open folders or SMB shares directly: browse, batch edit EXIF, pick GPS on open maps, compare duplicates in 1600 px HD and inspect stats. Rust + egui, no WebView, no telemetry.">
+  <meta property="og:description" content="Single ~20 MB Rust binary for photo & video metadata: multi-threaded batch EXIF, keyless map geotagging, v2 deduplication & 1600px HD compare. Zero telemetry.">
   <meta property="og:url" content="https://for404cat.github.io/lumina-exif/index.en.html">
   <meta property="og:image" content="https://for404cat.github.io/lumina-exif/assets/social-preview.png">
   <meta property="og:locale" content="en_US">
@@ -17,7 +17,6 @@
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/browse.webp" fetchpriority="high">
   <link rel="stylesheet" href="assets/style.css">
-  <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -25,19 +24,19 @@
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="index.en.html" aria-label="Lumina EXIF home">
-        <img src="assets/icon.svg" alt="" width="34" height="34">
-        <span>Lumina EXIF<small>LOCAL METADATA WORKBENCH</small></span>
+        <img src="assets/icon.svg" alt="" width="28" height="28">
+        <span>Lumina EXIF<small>local metadata workbench</small></span>
       </a>
       <nav class="nav" aria-label="Main navigation">
         <a href="#features">Features</a>
-        <a href="#how">How it works</a>
-        <a href="#screens">Screens</a>
+        <a href="#bench">Performance</a>
+        <a href="#views">Views</a>
         <a href="#build">Build</a>
         <a href="#docs">Docs</a>
       </nav>
       <div class="header-actions">
         <a class="lang" href="index.html" hreflang="zh-CN">中文</a>
-        <a class="button ghost" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
+        <a class="btn subtle" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
           GitHub
         </a>
@@ -48,220 +47,220 @@
   <main id="main">
     <section class="hero">
       <div class="wrap">
-        <div class="hero-copy" data-reveal>
-          <div class="kicker"><i></i>Rust · egui · local-first · v0.2.0</div>
-          <h1>Turn folders and shares into <br><span>a searchable photo archive.</span></h1>
-          <p class="lead">Lumina EXIF (repo &amp; binary: <code>exif-studio</code>) is a local metadata workbench for photos and videos. Open a folder or SMB share directly to browse, batch edit EXIF across CPU threads, pick GPS on open maps, compare duplicates in 1600 px HD and inspect stats—with zero imports or uploads.</p>
-          <div class="hero-actions">
-            <a class="button primary" href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">
-              Download Releases
-            </a>
-            <a class="button" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
-              View on GitHub
-            </a>
-            <a class="button ghost" href="#build">Build from source</a>
+        <div class="hero-top">
+          <div>
+            <p class="meta-line">RUST · EGUI · <strong>v0.2.0</strong> · WINDOWS / LINUX / MACOS</p>
+            <h1>A folder-first photo &amp; video<br>metadata workbench in Rust.</h1>
+            <p class="lead">Lumina EXIF ships as a single ~20 MB native binary with no Electron, no catalog import, and zero telemetry. Point it at a local drive or SMB share to batch edit EXIF across CPU threads, pick GPS coordinates on keyless open maps, and cull burst shots in 1600 px HD.</p>
+            <div class="hero-actions">
+              <a class="btn primary" href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">Download Releases</a>
+              <a class="btn" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">Source on GitHub</a>
+              <a class="btn subtle" href="#build">Build from source</a>
+            </div>
           </div>
-          <ul class="facts">
-            <li><strong>39,496</strong>files on SMB</li>
-            <li><strong>37.1 s</strong>first scan</li>
-            <li><strong>0</strong>uploads or telemetry</li>
-          </ul>
+          <dl class="spec-box" aria-label="Key specs">
+            <div class="spec-row"><dt>SMB benchmark</dt><dd>39,496 files / 37.1s</dd></div>
+            <div class="spec-row"><dt>Binary size</dt><dd>~20 MB (Windows)</dd></div>
+            <div class="spec-row"><dt>Database / cloud</dt><dd>None · zero uploads</dd></div>
+            <div class="spec-row"><dt>License</dt><dd>MIT License</dd></div>
+          </dl>
         </div>
 
-        <div class="hero-shot" data-reveal style="--d:.08s">
-          <div class="app-frame">
-            <img src="assets/browse.webp" width="1800" height="1221" alt="Lumina EXIF dark theme browse view with thumbnail grid, timeline, photo preview and EXIF summary">
+        <div class="showcase" aria-label="Interactive app screenshots">
+          <div class="showcase-bar">
+            <div class="tabs" role="tablist" aria-label="Switch app view">
+              <button class="tab-btn" type="button" role="tab" aria-selected="true" data-shot-tab="dark"><span>01</span>Browse · Dark</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-shot-tab="light"><span>02</span>Browse · Light</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-shot-tab="stats"><span>03</span>Statistics</button>
+              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-shot-tab="duplicates"><span>04</span>Duplicates</button>
+            </div>
+            <a class="raw-link" data-shot-raw href="assets/browse.webp" target="_blank" rel="noreferrer">Open full size ↗</a>
           </div>
-          <div class="frame-note">
-            <span>Night Dew Dark · Browse · Preview · EXIF</span>
-            <span>Real app screenshot · Windows</span>
+
+          <div class="showcase-stage">
+            <figure class="shot-panel" data-shot-panel="dark" data-shot-href="assets/browse.webp">
+              <img src="assets/browse.webp" width="1800" height="1221" alt="Lumina EXIF dark theme browse view">
+              <figcaption class="shot-caption">
+                <div><strong>Night Dew dark browse view</strong>Virtualized thumbnail grid and draggable timeline on the left; live preview, EXIF summary, and batch template tools on the right.</div>
+                <span class="dim">Windows · 1800×1221</span>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" data-shot-panel="light" data-shot-href="assets/browse-light.webp" hidden>
+              <img src="assets/browse-light.webp" width="1800" height="1221" loading="lazy" alt="Lumina EXIF light theme browse view">
+              <figcaption class="shot-caption">
+                <div><strong>Morning Dew light theme</strong>One-click light/dark toggle in the top bar with a soft gallery gray preview well.</div>
+                <span class="dim">Windows · 1800×1221</span>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" data-shot-panel="stats" data-shot-href="assets/stats.webp" hidden>
+              <img src="assets/stats.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF statistics dashboard">
+              <figcaption class="shot-caption">
+                <div><strong>Statistics dashboard</strong>Live year, month, format, and camera distributions computed from the open folder, with one-click CSV / JSON manifest export.</div>
+                <span class="dim">Windows · 1800×1126</span>
+              </figcaption>
+            </figure>
+
+            <figure class="shot-panel" data-shot-panel="duplicates" data-shot-href="assets/duplicates.webp" hidden>
+              <img src="assets/duplicates.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF duplicate detection view">
+              <figcaption class="shot-caption">
+                <div><strong>v2 duplicate detection &amp; quality picks</strong>Separates byte-exact duplicates from near-duplicate bursts, marks the sharpest frame, and opens a 1600 px synchronized side-by-side compare view.</div>
+                <span class="dim">Windows · 1800×1126</span>
+              </figcaption>
+            </figure>
           </div>
         </div>
       </div>
     </section>
 
     <section class="section" id="features">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">Capabilities</p>
-          <h2>From thumbnails to EXIF to duplicate groups.</h2>
-          <p class="lead">Everything works against local files. Caches are disposable; photos and videos are never moved or uploaded.</p>
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Capabilities</span>
+          <h2>Built around real local folders.</h2>
+          <p>Everything operates directly on files on disk. Thumbnail, metadata, and vision caches are strictly disposable and never move your originals.</p>
         </div>
-        <div class="feature-grid">
-          <article class="feature" data-reveal style="--d:.02s">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-            </div>
-            <h3>Dual-theme browsing &amp; Lightbox</h3>
-            <p>Instant Morning Dew Light / Night Dew Dark switch, virtualized grid, timeline scrubber and full-screen Lightbox with mouse Back exit.</p>
+        <div class="feature-list">
+          <article class="feature-item">
+            <div class="feature-num">01 / BROWSE</div>
+            <h3>Tabbed browsing &amp; Lightbox</h3>
+            <p>Multiple folder tabs, virtualized grid, continuous zoom, timeline scrubber, and <code>Ctrl/Shift</code> multi-select. Press <code>Space</code> for full-screen Lightbox; exit via <code>Esc</code>, mouse Back button, or blank margins.</p>
           </article>
-          <article class="feature" data-reveal style="--d:.06s">
-            <div class="icon teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
-            </div>
-            <h3>Batch EXIF &amp; open map GPS</h3>
-            <p>Multi-threaded Rust batch writer, timestamp shifting, full privacy scrub, template extraction and a keyless 5-style interactive map GPS picker.</p>
+          <article class="feature-item">
+            <div class="feature-num">02 / BATCH EXIF</div>
+            <h3>Multi-threaded batch EXIF &amp; privacy scrub</h3>
+            <p>Parallel EXIF writes via Rust <code>std::thread::scope</code> (4–8× faster), <code>±d/h/m/s</code> timestamp shifting, template extraction, one-click full privacy scrub, and <code>.bak</code> backups enabled by default.</p>
           </article>
-          <article class="feature" data-reveal style="--d:.1s">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12.1V21"/></svg>
-            </div>
-            <h3>v2 duplicates &amp; HD compare</h3>
-            <p>SHA-256 + DCT pHash + H+V dHash + YCbCr color grid + 5-ROI sharpness scoring, paired with a synchronized 1600 px side-by-side compare workspace.</p>
+          <article class="feature-item">
+            <div class="feature-num">03 / MAP GPS</div>
+            <h3>Keyless 5-style open map picker</h3>
+            <p>Interactive embedded map and full-screen picker with Nominatim place search and direct coordinate jump. Ships with Golden Dark, Dark Gray, Light Gray, OSM, and Satellite tiles cached locally.</p>
           </article>
-          <article class="feature" data-reveal style="--d:.02s">
-            <div class="icon teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor" stroke="none"/></svg>
-            </div>
-            <h3>Read-only video</h3>
-            <p>MP4/MOV metadata, frame rate, resolution and posters. Opening an external player always asks first.</p>
+          <article class="feature-item">
+            <div class="feature-num">04 / DEDUPE</div>
+            <h3>v2 vision dedupe &amp; 1600 px HD compare</h3>
+            <p>SHA-256 exact match + 32×32 DCT pHash + H+V dHash + 4×4 YCbCr color grid + 5-ROI sharpness scoring. Instant 4-level sensitivity re-clustering and synchronized 1600 px side-by-side zoom.</p>
           </article>
-          <article class="feature" data-reveal style="--d:.06s">
-            <div class="icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 8.5 7 10 4.1-1.5 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-            </div>
-            <h3>Invisible watermark</h3>
-            <p>Writes an LSB watermark to a PNG copy, never the original. A local visual index survives screenshots and recompression.</p>
+          <article class="feature-item">
+            <div class="feature-num">05 / VIDEO &amp; WATERMARK</div>
+            <h3>Read-only video &amp; LSB watermarking</h3>
+            <p>Pure-Rust MP4/MOV/3GP metadata parsing with confirmation before launching external players. Watermarking always outputs a new PNG copy and maintains a local visual index.</p>
           </article>
-          <article class="feature" data-reveal style="--d:.1s">
-            <div class="icon teal">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 8 4 12l4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
-            </div>
-            <h3>Local API</h3>
-            <p>Optional read-only HTTP API on 127.0.0.1 with Bearer tokens. Only metadata from already-opened folders is exposed.</p>
+          <article class="feature-item">
+            <div class="feature-num">06 / SAFETY &amp; API</div>
+            <h3>Recycle Bin safety &amp; local read-only API</h3>
+            <p>Batch deletion defaults to the OS Recycle Bin or a quarantine folder. Optional read-only HTTP API bound strictly to <code>127.0.0.1</code> with Bearer token auth.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="section" id="how">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">How it works</p>
-          <h2>First turn folders into entries. Then turn entries into answers.</h2>
-          <p class="lead">Scanning, decoding and duplicate analysis run outside the UI thread. The interface polls results and repaints only when needed.</p>
+    <section class="section" id="bench">
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Architecture</span>
+          <h2>Scanning, decoding, and dedupe stay off the UI thread.</h2>
+          <p>Tested on Windows over SMB against 37,215 images and 2,281 videos: discovery counts appear in under a second, first full scan completes in 37.1 s, and the UI stays responsive.</p>
         </div>
-        <div class="steps" data-reveal>
-          <article class="step">
-            <span class="step-num">01 / DISCOVER</span>
-            <h3>Read directory entries only</h3>
-            <p>Discovery does not touch file metadata. Counts are pushed every 180 ms, so an SMB share shows progress within a second.</p>
-          </article>
-          <article class="step">
-            <span class="step-num">02 / PARSE</span>
-            <h3>Parse in parallel</h3>
-            <p>Up to 24 workers read size, timestamps and EXIF. A pure-Rust parser handles video containers; results are backfilled in filename order.</p>
-          </article>
-          <article class="step">
-            <span class="step-num">03 / CACHE</span>
-            <h3>Disposable caches</h3>
-            <p>Metadata, visual fingerprints and thumbnails use three cache layers. Clearing them only triggers a re-read, never a file change.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="screens">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">Screens</p>
-          <h2>Statistics, not a spreadsheet. Duplicates, not a black box.</h2>
-          <p class="lead">Charts are computed from the current folder. Duplicate groups show similarity, file count and the automatic pick; nothing is deleted.</p>
-        </div>
-        <div class="gallery">
-          <figure data-reveal style="--d:.02s">
-            <a href="assets/browse-light.webp" aria-label="Open the Morning Dew light theme screenshot">
-              <img src="assets/browse-light.webp" width="1800" height="1221" loading="lazy" alt="Lumina EXIF Morning Dew light theme browse view">
-            </a>
-            <figcaption><strong>Morning Dew Light</strong><span>soft gallery surfaces · frosted cards · live toggle</span></figcaption>
-          </figure>
-          <figure data-reveal style="--d:.06s">
-            <a href="assets/stats.webp" aria-label="Open the statistics screenshot">
-              <img src="assets/stats.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF statistics view with format, year, month and camera distributions">
-            </a>
-            <figcaption><strong>Statistics</strong><span>formats · years · months · cameras · CSV/JSON</span></figcaption>
-          </figure>
-          <figure class="wide" data-reveal style="--d:.1s">
-            <a href="assets/duplicates.webp" aria-label="Open the duplicate detection screenshot">
-              <img src="assets/duplicates.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF v2 duplicate detection view with exact matches, burst groups and HD compare">
-            </a>
-            <figcaption><strong>v2 Duplicates &amp; HD Compare</strong><span>SHA-256 · DCT pHash · 5-ROI sharpness · 1600 px synchronized compare</span></figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="performance">
-      <div class="wrap">
-        <div class="perf-panel" data-reveal>
-          <div>
-            <p class="eyebrow">Baseline</p>
-            <h2>39,496 files. 37.1 seconds.</h2>
-            <p>On a Windows machine over SMB, a folder with 37,215 images and 2,281 videos completed its first scan in about 37 seconds. Discovery showed up within a second, and the UI thread stayed responsive through repeated window resizes. Exact numbers depend on the network and disk; the architecture does not.</p>
+        <div>
+          <div class="bench-grid">
+            <div class="bench-cell"><strong>39,496</strong><span>files over SMB</span></div>
+            <div class="bench-cell"><strong>37.1 s</strong><span>first full scan</span></div>
+            <div class="bench-cell"><strong>24</strong><span>metadata workers</span></div>
+            <div class="bench-cell"><strong>8 / frame</strong><span>texture upload cap</span></div>
           </div>
-          <div class="metrics">
-            <div class="metric"><strong>39,496</strong><span>files</span></div>
-            <div class="metric teal"><strong>37.1 s</strong><span>first scan</span></div>
-            <div class="metric teal"><strong>24</strong><span>metadata workers</span></div>
-            <div class="metric"><strong>6 / frame</strong><span>texture upload cap</span></div>
-          </div>
+          <ul class="notes-list">
+            <li><strong>Two-stage scanning</strong>: directory discovery pushes counts every 180 ms before worker threads read file size, timestamps, and EXIF in parallel.</li>
+            <li><strong>Three disposable caches</strong>: metadata (<code>metadata.json</code>), visual fingerprints (<code>vision.json</code>), thumbnails, and map tiles invalidate automatically by size and mtime.</li>
+            <li><strong>Conservative writes</strong>: unparseable container structures are rejected cleanly instead of silently corrupting originals.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="views">
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Views</span>
+          <h2>Statistics &amp; duplicate workspaces.</h2>
+          <p>Click either screenshot to inspect full size, or use the switcher at the top to compare Dark and Light themes directly.</p>
+        </div>
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <a href="assets/stats.webp" target="_blank" rel="noreferrer" aria-label="Open full-size statistics screenshot">
+              <img src="assets/stats.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF statistics view">
+            </a>
+            <figcaption><strong>Statistics</strong><span>years · months · cameras · CSV/JSON</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <a href="assets/duplicates.webp" target="_blank" rel="noreferrer" aria-label="Open full-size duplicates screenshot">
+              <img src="assets/duplicates.webp" width="1800" height="1126" loading="lazy" alt="Lumina EXIF duplicates view">
+            </a>
+            <figcaption><strong>v2 Duplicates</strong><span>4 presets · 1600 px HD compare</span></figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
     <section class="section" id="build">
-      <div class="wrap build-grid">
-        <div data-reveal>
-          <p class="eyebrow">Build</p>
-          <h2>Everything builds with Rust.</h2>
-          <p>Rust stable 1.85+ is required. Windows is the primary development and test platform; macOS and Linux share the same code. Linux needs the usual X11/Wayland desktop dependencies and a CJK font.</p>
-          <ul>
-            <li>No database, WebView or frontend build chain</li>
-            <li>No test photos in the repository; generate samples locally</li>
-            <li>EXIF writes create a .bak backup by default</li>
-          </ul>
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Build</span>
+          <h2>Only Rust 1.85+ required.</h2>
+          <p>Windows, Linux, and macOS share the same native codebase—no Node.js, database, or frontend bundler. Prebuilt archives are available on GitHub Releases.</p>
         </div>
-        <div class="code" data-reveal style="--d:.08s">
-          <div class="code-head"><i></i><i></i><i></i><button class="copy" type="button" data-copy="#build-code" data-copied="Copied" data-failed="Copy failed">Copy</button></div>
-          <pre id="build-code"><span class="comment"># Clone and run</span>
-<span class="command">git clone</span> https://github.com/for404cat/lumina-exif.git
-<span class="command">cd</span> lumina-exif
-<span class="command">cargo run</span> --release -- "D:\Photos"
+        <div>
+          <div class="code-block">
+            <div class="code-head">
+              <span>shell</span>
+              <button class="copy-btn" type="button" data-copy="#build-code" data-copied="Copied" data-failed="Failed">Copy</button>
+            </div>
+            <pre id="build-code"><span class="comment"># Clone and run</span>
+<span class="cmd">git clone</span> https://github.com/for404cat/lumina-exif.git
+<span class="cmd">cd</span> lumina-exif
+<span class="cmd">cargo run</span> --release -- "D:\Photos"
 
-<span class="comment"># Generate local samples (not committed)</span>
-<span class="command">cargo run</span> --example make_samples
+<span class="comment"># Open directly in stats, duplicates, or light theme</span>
+<span class="cmd">cargo run</span> --release -- "D:\Photos" --stats
+<span class="cmd">cargo run</span> --release -- "D:\Photos" --duplicates
+<span class="cmd">cargo run</span> --release -- "D:\Photos" --light
 
-<span class="comment"># Checks</span>
-<span class="command">cargo fmt</span> --check
-<span class="command">cargo clippy</span> --all-targets -- -D warnings
-<span class="command">cargo test</span> --all-targets</pre>
+<span class="comment"># Generate local test media (gitignored) and run checks</span>
+<span class="cmd">cargo run</span> --example make_samples
+<span class="cmd">cargo fmt</span> --check &amp;&amp; <span class="cmd">cargo clippy</span> --all-targets -- -D warnings &amp;&amp; <span class="cmd">cargo test</span> --all-targets</pre>
+          </div>
+          <ul class="build-notes">
+            <li>Automated CI releases for Windows x64, Linux x64, macOS arm64</li>
+            <li>Cargo package &amp; binary name remain <code>exif-studio</code></li>
+            <li>Settings &amp; caches live in standard OS app directories</li>
+          </ul>
         </div>
       </div>
     </section>
 
     <section class="section" id="docs">
-      <div class="wrap">
-        <div class="section-head" data-reveal>
-          <p class="eyebrow">Docs</p>
-          <h2>Notes for the people maintaining it.</h2>
-          <p class="lead">Beyond user features, the repository documents the thread model, state invariants, cache invalidation and the steps for adding new functionality.</p>
+      <div class="wrap section-layout">
+        <div class="section-aside">
+          <span class="section-tag">Documentation</span>
+          <h2>Reference docs for maintainers.</h2>
+          <p>The repository includes notes on threading, state invariants, cache invalidation, the local HTTP API, and release checklists.</p>
         </div>
-        <div class="doc-grid">
-          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/ARCHITECTURE.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.02s">
-            <span>Architecture</span>
-            <h3>Architecture and internals</h3>
-            <p>Scanning, caches, thumbnails, duplicate algorithm, threads and performance constraints.</p>
+        <div class="doc-list">
+          <a class="doc-item" href="https://github.com/for404cat/lumina-exif/blob/main/docs/ARCHITECTURE.en.md" target="_blank" rel="noreferrer">
+            <span>docs/ARCHITECTURE.en.md</span>
+            <h3>Architecture</h3>
+            <p>Scan pipeline, caches, dedupe algorithms, and performance bounds.</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/DEVELOPMENT.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.06s">
-            <span>Development</span>
-            <h3>Development and maintenance</h3>
-            <p>Debugging, test data, extending formats/fields/views and release checks.</p>
+          <a class="doc-item" href="https://github.com/for404cat/lumina-exif/blob/main/docs/DEVELOPMENT.en.md" target="_blank" rel="noreferrer">
+            <span>docs/DEVELOPMENT.en.md</span>
+            <h3>Development</h3>
+            <p>Debugging, adding formats/fields/views, and release checks.</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/API.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.1s">
-            <span>Local API</span>
+          <a class="doc-item" href="https://github.com/for404cat/lumina-exif/blob/main/docs/API.en.md" target="_blank" rel="noreferrer">
+            <span>docs/API.en.md</span>
             <h3>Local API</h3>
-            <p>Read-only endpoints, query parameters, response shapes and security boundaries.</p>
+            <p>Read-only 127.0.0.1 endpoints, Bearer auth, and threat model.</p>
           </a>
         </div>
       </div>
@@ -270,9 +269,10 @@
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <span>Lumina EXIF 0.2.0 · MIT License · no telemetry</span>
+      <span>Lumina EXIF · v0.2.0 · MIT License</span>
       <div class="footer-links">
         <a href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">Releases</a>
         <a href="https://github.com/for404cat/lumina-exif/blob/main/README.en.md" target="_blank" rel="noreferrer">README</a>
         <a href="index.html" hreflang="zh-CN">中文</a>
         <a href="https://github.com/for404cat/lumina-exif/blob/main/SECURITY.en.md" target="_blank" rel="noreferrer">Security</a>

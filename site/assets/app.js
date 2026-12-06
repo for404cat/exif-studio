@@ -4,29 +4,29 @@
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
 
-  const reveal = document.querySelectorAll("[data-reveal]");
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
-    );
-    reveal.forEach((element) => {
-      if (element.getBoundingClientRect().top > window.innerHeight * 0.95) {
-        element.classList.add("pre-reveal");
-      }
-      observer.observe(element);
-    });
-  } else {
-    reveal.forEach((element) => element.classList.add("is-visible"));
-  }
+  // Interactive screenshot showcase tabs
+  const tabs = Array.from(document.querySelectorAll("[data-shot-tab]"));
+  const panels = Array.from(document.querySelectorAll("[data-shot-panel]"));
+  const rawLink = document.querySelector("[data-shot-raw]");
 
+  const activate = (id) => {
+    tabs.forEach((btn) => {
+      btn.setAttribute("aria-selected", btn.dataset.shotTab === id ? "true" : "false");
+    });
+    panels.forEach((panel) => {
+      const active = panel.dataset.shotPanel === id;
+      panel.hidden = !active;
+      if (active && rawLink && panel.dataset.shotHref) {
+        rawLink.href = panel.dataset.shotHref;
+      }
+    });
+  };
+
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => activate(btn.dataset.shotTab));
+  });
+
+  // Copy code snippet
   document.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {
       const target = document.querySelector(button.dataset.copy);
@@ -36,7 +36,7 @@
         await navigator.clipboard.writeText(target.innerText.trim());
         button.textContent = button.dataset.copied || "Copied";
       } catch {
-        button.textContent = button.dataset.failed || "Copy failed";
+        button.textContent = button.dataset.failed || "Failed";
       }
       window.setTimeout(() => {
         button.textContent = original;
