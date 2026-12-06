@@ -9,11 +9,11 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Lumina EXIF（白露影像台）— 本地照片与视频元数据工作台">
   <meta property="og:description" content="直接打开目录或 SMB 共享，浏览、多线程批量编辑 EXIF、地图选点、v2 查重高清对比与统计。Rust + egui，无 WebView，无遥测。">
-  <meta property="og:url" content="https://for404cat.github.io/exif-studio/">
-  <meta property="og:image" content="https://for404cat.github.io/exif-studio/assets/browse.webp">
+  <meta property="og:url" content="https://for404cat.github.io/lumina-exif/">
+  <meta property="og:image" content="https://for404cat.github.io/lumina-exif/assets/social-preview.png">
   <meta property="og:locale" content="zh_CN">
-  <link rel="canonical" href="https://for404cat.github.io/exif-studio/">
-  <link rel="alternate" hreflang="en" href="https://for404cat.github.io/exif-studio/index.en.html">
+  <link rel="canonical" href="https://for404cat.github.io/lumina-exif/">
+  <link rel="alternate" hreflang="en" href="https://for404cat.github.io/lumina-exif/index.en.html">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/browse.webp" fetchpriority="high">
   <link rel="stylesheet" href="assets/style.css">
@@ -37,7 +37,7 @@
       </nav>
       <div class="header-actions">
         <a class="lang" href="index.en.html" hreflang="en">EN</a>
-        <a class="button ghost" href="https://github.com/for404cat/exif-studio" target="_blank" rel="noreferrer">
+        <a class="button ghost" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
           查看源码
         </a>
@@ -53,10 +53,10 @@
           <h1>把硬盘和共享里的照片，<br><span>变成可查的档案。</span></h1>
           <p class="lead">Lumina EXIF（白露影像台）是一个本地运行的照片与视频元数据工作台。直接打开目录或 SMB 共享，浏览、多线程批量编辑 EXIF、地图选点、视觉查重高清对比和统计，不需要导入数据库，也不上传任何文件。</p>
           <div class="hero-actions">
-            <a class="button primary" href="https://github.com/for404cat/exif-studio/releases" target="_blank" rel="noreferrer">
+            <a class="button primary" href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">
               下载预编译包
             </a>
-            <a class="button" href="https://github.com/for404cat/exif-studio" target="_blank" rel="noreferrer">
+            <a class="button" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
               查看 GitHub
             </a>
@@ -225,8 +225,8 @@
         <div class="code" data-reveal style="--d:.08s">
           <div class="code-head"><i></i><i></i><i></i><button class="copy" type="button" data-copy="#build-code" data-copied="已复制" data-failed="复制失败">复制</button></div>
           <pre id="build-code"><span class="comment"># 克隆并运行</span>
-<span class="command">git clone</span> https://github.com/for404cat/exif-studio.git
-<span class="command">cd</span> exif-studio
+<span class="command">git clone</span> https://github.com/for404cat/lumina-exif.git
+<span class="command">cd</span> lumina-exif
 <span class="command">cargo run</span> --release -- "D:\Photos"
 
 <span class="comment"># 生成测试素材（不提交）</span>
@@ -248,17 +248,17 @@
           <p class="lead">功能说明之外，仓库还记录了线程模型、状态不变量、缓存失效规则和新增功能的操作步骤。</p>
         </div>
         <div class="doc-grid">
-          <a class="doc-card" href="https://github.com/for404cat/exif-studio/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noreferrer" data-reveal style="--d:.02s">
+          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noreferrer" data-reveal style="--d:.02s">
             <span>Architecture</span>
             <h3>架构与实现</h3>
             <p>扫描、缓存、缩略图、查重算法、线程模型与性能约束。</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/exif-studio/blob/main/docs/DEVELOPMENT.md" target="_blank" rel="noreferrer" data-reveal style="--d:.06s">
+          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/DEVELOPMENT.md" target="_blank" rel="noreferrer" data-reveal style="--d:.06s">
             <span>Development</span>
             <h3>开发与维护</h3>
             <p>调试、测试素材、扩展格式/字段/视图、发布检查表。</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/exif-studio/blob/main/docs/API.md" target="_blank" rel="noreferrer" data-reveal style="--d:.1s">
+          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/API.md" target="_blank" rel="noreferrer" data-reveal style="--d:.1s">
             <span>Local API</span>
             <h3>本地 API</h3>
             <p>只读端点、查询参数、返回结构和安全边界。</p>
@@ -272,10 +272,10 @@
     <div class="wrap footer-inner">
       <span>Lumina EXIF（白露影像台）0.2.0 · MIT License · 无遥测</span>
       <div class="footer-links">
-        <a href="https://github.com/for404cat/exif-studio" target="_blank" rel="noreferrer">GitHub</a>
-        <a href="https://github.com/for404cat/exif-studio/blob/main/README.md" target="_blank" rel="noreferrer">README</a>
+        <a href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/for404cat/lumina-exif/blob/main/README.md" target="_blank" rel="noreferrer">README</a>
         <a href="index.en.html" hreflang="en">English</a>
-        <a href="https://github.com/for404cat/exif-studio/blob/main/SECURITY.md" target="_blank" rel="noreferrer">安全</a>
+        <a href="https://github.com/for404cat/lumina-exif/blob/main/SECURITY.md" target="_blank" rel="noreferrer">安全</a>
       </div>
     </div>
   </footer>

@@ -9,11 +9,11 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Lumina EXIF — Local-first photo and video metadata workbench">
   <meta property="og:description" content="Open folders or SMB shares directly: browse, batch edit EXIF, pick GPS on open maps, compare duplicates in 1600 px HD and inspect stats. Rust + egui, no WebView, no telemetry.">
-  <meta property="og:url" content="https://for404cat.github.io/exif-studio/index.en.html">
-  <meta property="og:image" content="https://for404cat.github.io/exif-studio/assets/browse.webp">
+  <meta property="og:url" content="https://for404cat.github.io/lumina-exif/index.en.html">
+  <meta property="og:image" content="https://for404cat.github.io/lumina-exif/assets/social-preview.png">
   <meta property="og:locale" content="en_US">
-  <link rel="canonical" href="https://for404cat.github.io/exif-studio/index.en.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://for404cat.github.io/exif-studio/">
+  <link rel="canonical" href="https://for404cat.github.io/lumina-exif/index.en.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://for404cat.github.io/lumina-exif/">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/browse.webp" fetchpriority="high">
   <link rel="stylesheet" href="assets/style.css">
@@ -37,7 +37,7 @@
       </nav>
       <div class="header-actions">
         <a class="lang" href="index.html" hreflang="zh-CN">中文</a>
-        <a class="button ghost" href="https://github.com/for404cat/exif-studio" target="_blank" rel="noreferrer">
+        <a class="button ghost" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
           GitHub
         </a>
@@ -53,10 +53,10 @@
           <h1>Turn folders and shares into <br><span>a searchable photo archive.</span></h1>
           <p class="lead">Lumina EXIF (repo &amp; binary: <code>exif-studio</code>) is a local metadata workbench for photos and videos. Open a folder or SMB share directly to browse, batch edit EXIF across CPU threads, pick GPS on open maps, compare duplicates in 1600 px HD and inspect stats—with zero imports or uploads.</p>
           <div class="hero-actions">
-            <a class="button primary" href="https://github.com/for404cat/exif-studio/releases" target="_blank" rel="noreferrer">
+            <a class="button primary" href="https://github.com/for404cat/lumina-exif/releases" target="_blank" rel="noreferrer">
               Download Releases
             </a>
-            <a class="button" href="https://github.com/for404cat/exif-studio" target="_blank" rel="noreferrer">
+            <a class="button" href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7A11.3 11.3 0 0 0 .7 12a11.3 11.3 0 0 0 7.7 10.7c.6.1.8-.2.8-.5v-2c-3.1.7-3.8-1.3-3.8-1.3-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.2a10.8 10.8 0 0 1 5.6 0c2.2-1.5 3.1-1.2 3.1-1.2.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5A11.3 11.3 0 0 0 23.3 12 11.3 11.3 0 0 0 12 .7Z"/></svg>
               View on GitHub
             </a>
@@ -225,8 +225,8 @@
         <div class="code" data-reveal style="--d:.08s">
           <div class="code-head"><i></i><i></i><i></i><button class="copy" type="button" data-copy="#build-code" data-copied="Copied" data-failed="Copy failed">Copy</button></div>
           <pre id="build-code"><span class="comment"># Clone and run</span>
-<span class="command">git clone</span> https://github.com/for404cat/exif-studio.git
-<span class="command">cd</span> exif-studio
+<span class="command">git clone</span> https://github.com/for404cat/lumina-exif.git
+<span class="command">cd</span> lumina-exif
 <span class="command">cargo run</span> --release -- "D:\Photos"
 
 <span class="comment"># Generate local samples (not committed)</span>
@@ -248,17 +248,17 @@
           <p class="lead">Beyond user features, the repository documents the thread model, state invariants, cache invalidation and the steps for adding new functionality.</p>
         </div>
         <div class="doc-grid">
-          <a class="doc-card" href="https://github.com/for404cat/exif-studio/blob/main/docs/ARCHITECTURE.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.02s">
+          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/ARCHITECTURE.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.02s">
             <span>Architecture</span>
             <h3>Architecture and internals</h3>
             <p>Scanning, caches, thumbnails, duplicate algorithm, threads and performance constraints.</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/exif-studio/blob/main/docs/DEVELOPMENT.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.06s">
+          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/DEVELOPMENT.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.06s">
             <span>Development</span>
             <h3>Development and maintenance</h3>
             <p>Debugging, test data, extending formats/fields/views and release checks.</p>
           </a>
-          <a class="doc-card" href="https://github.com/for404cat/exif-studio/blob/main/docs/API.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.1s">
+          <a class="doc-card" href="https://github.com/for404cat/lumina-exif/blob/main/docs/API.en.md" target="_blank" rel="noreferrer" data-reveal style="--d:.1s">
             <span>Local API</span>
             <h3>Local API</h3>
             <p>Read-only endpoints, query parameters, response shapes and security boundaries.</p>
@@ -272,10 +272,10 @@
     <div class="wrap footer-inner">
       <span>Lumina EXIF 0.2.0 · MIT License · no telemetry</span>
       <div class="footer-links">
-        <a href="https://github.com/for404cat/exif-studio" target="_blank" rel="noreferrer">GitHub</a>
-        <a href="https://github.com/for404cat/exif-studio/blob/main/README.en.md" target="_blank" rel="noreferrer">README</a>
+        <a href="https://github.com/for404cat/lumina-exif" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/for404cat/lumina-exif/blob/main/README.en.md" target="_blank" rel="noreferrer">README</a>
         <a href="index.html" hreflang="zh-CN">中文</a>
-        <a href="https://github.com/for404cat/exif-studio/blob/main/SECURITY.en.md" target="_blank" rel="noreferrer">Security</a>
+        <a href="https://github.com/for404cat/lumina-exif/blob/main/SECURITY.en.md" target="_blank" rel="noreferrer">Security</a>
       </div>
     </div>
   </footer>

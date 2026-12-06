@@ -1,6 +1,6 @@
 # 更新日志
 
-本文件记录 Lumina EXIF（白露影像台，仓库与包名 `exif-studio`）的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+本文件记录 Lumina EXIF（白露影像台，仓库 `for404cat/lumina-exif`，包名/二进制名保持 `exif-studio`）的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]
 
@@ -69,6 +69,6 @@
 - 视频元数据只读；Linux/macOS 的视频封面依赖外部工具。
 - 本版本仅提供源码构建，没有预编译产物。
 
-[Unreleased]: https://github.com/for404cat/exif-studio/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/for404cat/exif-studio/releases/tag/v0.2.0
-[0.1.0]: https://github.com/for404cat/exif-studio/releases/tag/v0.1.0
+[Unreleased]: https://github.com/for404cat/lumina-exif/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/for404cat/lumina-exif/releases/tag/v0.2.0
+[0.1.0]: https://github.com/for404cat/lumina-exif/releases/tag/v0.1.0

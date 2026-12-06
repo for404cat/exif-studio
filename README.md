@@ -1,16 +1,38 @@
-# Lumina EXIF（白露影像台）
+<div align="center">
 
-简体中文 | [English](README.en.md)
+<img src="assets/icon.svg" width="88" height="88" alt="Lumina EXIF">
 
-[项目主页](https://for404cat.github.io/exif-studio/) · [GitHub](https://github.com/for404cat/exif-studio) · [Releases](https://github.com/for404cat/exif-studio/releases)
+# Lumina EXIF · 白露影像台
 
-本地运行的照片/视频元数据工作台（原名 `Exif Studio`，仓库、CLI 与包名保持 `exif-studio` 不变），使用 Rust 和 `egui` 原生绘制。它直接读取普通目录或 SMB/UNC 共享，不依赖数据库、WebView 或云端账号；扫描、缩略图、查重、批量 EXIF 写入、水印都在本机完成（仅 GPS 地图选点按需拉取免 Key 开源地图瓦片与 Nominatim 地名检索）。
+**极速、本地优先的 Rust 照片与视频元数据工作台 — 无 Electron、无数据库、零遥测。**
 
-当前版本 `0.2.0`，Windows 是主要开发和测试平台，Linux 与 macOS 共用同一套原生代码并由 GitHub Actions 自动构建三端预编译包。
+[![Release](https://img.shields.io/github/v/release/for404cat/lumina-exif?style=flat-square&color=6ca8ff&labelColor=141926)](https://github.com/for404cat/lumina-exif/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/for404cat/lumina-exif/ci.yml?style=flat-square&label=CI&labelColor=141926)](https://github.com/for404cat/lumina-exif/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/Rust-1.85%2B-f2b858?style=flat-square&logo=rust&logoColor=white&labelColor=141926)](https://www.rust-lang.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-6ca8ff?style=flat-square&labelColor=141926)](#下载)
+[![License](https://img.shields.io/github/license/for404cat/lumina-exif?style=flat-square&color=5ec7bb&labelColor=141926)](LICENSE)
 
-> **v0.2.0 核心升级**：全新「晨露 / 夜露」浅深双主题、双瞳光圈视觉标识与磨砂亚克力界面 · 免 Key 五样式在线地图 GPS 选点（黑金 / 夜露 / 晨露 / 详图 / 卫星 + 中文地名搜索） · Rust 多线程并发批量 EXIF 写入 / 拍摄时间偏移 / 全量隐私脱敏 / 模板提取 / 回收站二次确认删除 · `v2` 视觉查重引擎与 1600px 真高清双栏对比工作台 · 大图灯箱与鼠标侧键 / 空白区返回。
+简体中文 · [English](README.en.md) · [项目主页](https://for404cat.github.io/lumina-exif/) · [下载预编译包](https://github.com/for404cat/lumina-exif/releases) · [更新日志](CHANGELOG.md)
 
-[![Lumina EXIF 浏览界面（夜露深色）](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/)
+</div>
+
+<br>
+
+[![Lumina EXIF 浏览界面（夜露深色）](site/assets/browse.webp)](https://for404cat.github.io/lumina-exif/)
+
+## 为什么选 Lumina EXIF？
+
+直接打开普通目录或 NAS / SMB 共享即可工作：扫描、缩略图、多线程批量 EXIF 写入、v2 视觉查重、1600px 高清对比与 LSB 水印全部在本地完成（仅 GPS 地图选点按需拉取免 Key 开源瓦片与 Nominatim 地名检索）。
+
+| 场景痛点 | 常见工具的短板 | Lumina EXIF 的解法 |
+| --- | --- | --- |
+| **大目录 / NAS 扫描** | 导入数据库耗时、WebView 内存暴涨 | 纯 Rust + `egui` 原生单文件（约 20 MB），**39,496 个 SMB 文件 37.1 秒扫完**，虚拟滚动只渲染可见行 |
+| **批量改 EXIF 与校准时间** | ExifTool 记参数难；GUI 工具单线程卡死 | 多选批量工作台 + **Rust 多线程并发写入**（提速 4–8×）、`±天/时/分/秒` 时间偏移、一键全量隐私脱敏与模板提取 |
+| **补录拍摄地 GPS** | 手敲经纬度反人类，或需要自备地图 API Key | 内嵌 + 全屏 **5 样式免 Key 开源地图选点**（黑金 / 夜露 / 晨露 / 详图 / 卫星 + 中文地名搜索 + 本地瓦片缓存） |
+| **连拍挑片与去重** | 单纯 dHash 误报多、小缩略图看不清谁更锐 | **`v2` 视觉查重引擎**（SHA-256 + DCT pHash + 双轴 dHash + YCbCr 色彩网格 + 5-ROI 锐度）+ **1600px 真高清双栏同步缩放对比台** |
+| **隐私与文件安全** | 订阅制、强制登录、后台遥测或静默覆盖原图 | 零遥测、零云端上传；EXIF 写入默认 `.bak` 备份；删除走系统回收站二次确认；缓存可随时丢弃 |
+
+> **说明**：项目已由原名 *Exif Studio* 正式更名为 **Lumina EXIF（白露影像台）**，仓库地址同步更新为 `for404cat/lumina-exif`。为保证现有脚本、配置与缓存目录平滑兼容，Cargo 包名与可执行文件名暂保持 `exif-studio`。
 
 ## 界面一览
 
@@ -24,7 +46,7 @@
 
 ## 下载
 
-预编译产物在 [Releases](https://github.com/for404cat/exif-studio/releases) 页面：
+预编译产物在 [Releases](https://github.com/for404cat/lumina-exif/releases) 页面：
 
 | 平台 | 文件 | 运行要求 |
 | --- | --- | --- |
@@ -179,7 +201,8 @@ exif-studio/
 assets/
 ├── icon.svg           # 双瞳光圈矢量图标源稿
 ├── icon_128.png       # 窗口 / 任务栏运行时内嵌图标
-└── icon.ico           # Windows .exe 多尺寸内嵌图标资源
+├── icon.ico           # Windows .exe 多尺寸内嵌图标资源
+└── social-preview.png # GitHub 1280×640 社交分享封面图
 build.rs               # Windows MSVC 构建脚本（自动通过 rc.exe 嵌入 icon.ico）
 src/
 ├── main.rs            # 入口、窗口图标、CLI 启动参数与 wgpu 初始化

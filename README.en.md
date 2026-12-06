@@ -1,16 +1,38 @@
+<div align="center">
+
+<img src="assets/icon.svg" width="88" height="88" alt="Lumina EXIF">
+
 # Lumina EXIF
 
-[简体中文](README.md) | English
+**Blazing-fast, local-first photo & video metadata workbench in pure Rust — no Electron, no database, zero telemetry.**
 
-[Project page](https://for404cat.github.io/exif-studio/index.en.html) · [GitHub](https://github.com/for404cat/exif-studio) · [Releases](https://github.com/for404cat/exif-studio/releases)
+[![Release](https://img.shields.io/github/v/release/for404cat/lumina-exif?style=flat-square&color=6ca8ff&labelColor=141926)](https://github.com/for404cat/lumina-exif/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/for404cat/lumina-exif/ci.yml?style=flat-square&label=CI&labelColor=141926)](https://github.com/for404cat/lumina-exif/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/Rust-1.85%2B-f2b858?style=flat-square&logo=rust&logoColor=white&labelColor=141926)](https://www.rust-lang.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-6ca8ff?style=flat-square&labelColor=141926)](#download)
+[![License](https://img.shields.io/github/license/for404cat/lumina-exif?style=flat-square&color=5ec7bb&labelColor=141926)](LICENSE)
 
-A local-first metadata workbench for photos and videos (formerly *Exif Studio*; repository, Cargo package and binary remain `exif-studio` for compatibility), built with Rust and `egui`. It reads ordinary folders and SMB/UNC shares directly, with no database, WebView, or cloud account. Scanning, thumbnails, duplicate detection, batch EXIF writing and watermarking all run locally (only the optional GPS map picker fetches keyless open map tiles and Nominatim geocoding on demand).
+[简体中文](README.md) · English · [Project Page](https://for404cat.github.io/lumina-exif/index.en.html) · [Releases](https://github.com/for404cat/lumina-exif/releases) · [Changelog](CHANGELOG.md)
 
-Current version: `0.2.0`. Windows is the primary development and test platform; Linux and macOS share the same native codebase with automated tri-platform release builds via GitHub Actions.
+</div>
 
-> **What's new in v0.2.0**: Dual Light/Dark frosted-acrylic UI & new dual-iris aperture icon · Keyless 5-style interactive online map GPS picker (Golden Dark / Dark Gray / Light Gray / OSM / Satellite + Nominatim place search) · Multi-threaded Rust batch EXIF writer, timestamp shift, full privacy scrub, template extraction & double-confirmed Recycle Bin deletion · Rewritten `v2` vision deduplication engine & 1600 px HD side-by-side compare workspace · Full-screen Lightbox with mouse Back button & blank-margin exit.
+<br>
 
-[![Lumina EXIF browse view (Dark)](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/index.en.html)
+[![Lumina EXIF browse view (Dark)](site/assets/browse.webp)](https://for404cat.github.io/lumina-exif/index.en.html)
+
+## Why Lumina EXIF?
+
+Open any local folder or NAS/SMB share directly—no import catalog, no WebView, and no account required. Scanning, thumbnails, multi-threaded batch EXIF editing, `v2` visual deduplication, 1600 px HD comparison, and watermarking all run locally (only the optional GPS map picker fetches keyless open map tiles and Nominatim geocoding on demand).
+
+| Pain Point | Typical Tools | Lumina EXIF |
+| --- | --- | --- |
+| **Huge folders & NAS shares** | Slow catalog imports, heavy Electron RAM usage | Native Rust + `egui` single binary (~20 MB); **39,496 SMB files scanned in 37.1 s** with virtualized scrolling |
+| **Batch EXIF & clock fixes** | Cryptic CLI flags or single-threaded UI freezes | Multi-select batch workbench with **multi-threaded Rust writes** (4–8× faster), `±d/h/m/s` time shift, one-click privacy scrub & templates |
+| **Visual GPS geotagging** | Typing raw coordinates or configuring paid API keys | Embedded & full-screen **5-style keyless open map picker** (Golden Dark / Dark Gray / Light Gray / OSM / Satellite + Nominatim search + disk cache) |
+| **Burst culling & dedupe** | Naive dHash false positives & blurry thumbnails | **`v2` vision engine** (SHA-256 + DCT pHash + H+V dHash + YCbCr color grid + 5-ROI sharpness) + **1600 px synchronized side-by-side compare** |
+| **Safety & privacy** | Subscriptions, cloud uploads, or silent overwrites | Zero telemetry; `.bak` backups on write; OS Recycle Bin confirmation on delete; 100% disposable local caches |
+
+> **Note**: Formerly *Exif Studio*, now renamed to **Lumina EXIF** (`for404cat/lumina-exif`). The Cargo package, executable name, and config/cache directory remain `exif-studio` for backward compatibility.
 
 ## Screenshots
 
@@ -24,7 +46,7 @@ Current version: `0.2.0`. Windows is the primary development and test platform; 
 
 ## Download
 
-Prebuilt binaries are published on the [Releases](https://github.com/for404cat/exif-studio/releases) page:
+Prebuilt binaries are published on the [Releases](https://github.com/for404cat/lumina-exif/releases) page:
 
 | Platform | File | Requirements |
 | --- | --- | --- |
@@ -179,7 +201,8 @@ The cache location, limit and cleanup are available in Settings. Files on disk a
 assets/
 ├── icon.svg           # dual-iris aperture vector icon source
 ├── icon_128.png       # runtime window / taskbar icon
-└── icon.ico           # multi-size Windows .exe embedded icon
+├── icon.ico           # multi-size Windows .exe embedded icon
+└── social-preview.png # 1280×640 GitHub Social Preview banner
 build.rs               # Windows MSVC build script embedding icon.ico via rc.exe
 src/
 ├── main.rs            # entry point, window icon, CLI flags and wgpu setup
