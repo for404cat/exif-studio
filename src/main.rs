@@ -3,16 +3,21 @@
 use std::path::PathBuf;
 
 use eframe::egui;
-use exif_studio::app::ExifStudioApp;
+use exif_studio::app::{ExifStudioApp, LaunchOptions, ViewTab};
+use exif_studio::settings::ThemeMode;
 
 fn main() -> eframe::Result<()> {
-    let mut initial: Option<PathBuf> = None;
-    let mut open_stats = false;
+    let mut launch = LaunchOptions::default();
     for arg in std::env::args().skip(1) {
-        if arg == "--stats" {
-            open_stats = true;
-        } else if !arg.starts_with('-') && initial.is_none() {
-            initial = Some(PathBuf::from(arg));
+        match arg.as_str() {
+            "--stats" => launch.initial_view = Some(ViewTab::Stats),
+            "--duplicates" => launch.initial_view = Some(ViewTab::Duplicates),
+            "--light" => launch.theme_override = Some(ThemeMode::Light),
+            "--dark" => launch.theme_override = Some(ThemeMode::Dark),
+            _ if !arg.starts_with('-') && launch.initial.is_none() => {
+                launch.initial = Some(PathBuf::from(arg));
+            }
+            _ => {}
         }
     }
 
@@ -20,11 +25,16 @@ fn main() -> eframe::Result<()> {
     let mut wgpu_setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
     wgpu_setup.instance_descriptor.backends = eframe::wgpu::Backends::PRIMARY;
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Lumina EXIF · 白露影像台")
+        .with_inner_size([1380.0, 900.0])
+        .with_min_inner_size([1080.0, 700.0]);
+    if let Some(icon) = load_app_icon() {
+        viewport = viewport.with_icon(std::sync::Arc::new(icon));
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Exif Studio")
-            .with_inner_size([1380.0, 900.0])
-            .with_min_inner_size([1080.0, 700.0]),
+        viewport,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(wgpu_setup),
             ..Default::default()
@@ -33,8 +43,19 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Exif Studio",
+        "Lumina EXIF",
         options,
-        Box::new(move |cc| Ok(Box::new(ExifStudioApp::new(cc, initial, open_stats)))),
+        Box::new(move |cc| Ok(Box::new(ExifStudioApp::with_options(cc, launch)))),
     )
+}
+
+fn load_app_icon() -> Option<egui::IconData> {
+    let bytes = include_bytes!("../assets/icon_128.png");
+    let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(egui::IconData {
+        rgba: rgba.into_raw(),
+        width,
+        height,
+    })
 }

@@ -1,16 +1,26 @@
-# Exif Studio
+# Lumina EXIF（白露影像台）
 
 简体中文 | [English](README.en.md)
 
-[项目主页](https://for404cat.github.io/exif-studio/) · [GitHub](https://github.com/for404cat/exif-studio)
+[项目主页](https://for404cat.github.io/exif-studio/) · [GitHub](https://github.com/for404cat/exif-studio) · [Releases](https://github.com/for404cat/exif-studio/releases)
 
-本地运行的照片/视频元数据工作台，使用 Rust 和 `egui` 原生绘制。它直接读取普通目录或 SMB/UNC 共享，不依赖数据库、WebView 或云端账号；扫描、缩略图、查重、批量 EXIF 写入、水印都在本机完成（仅 GPS 地图选点按需拉取免 Key 开源地图瓦片与 Nominatim 地名检索）。
+本地运行的照片/视频元数据工作台（原名 `Exif Studio`，仓库、CLI 与包名保持 `exif-studio` 不变），使用 Rust 和 `egui` 原生绘制。它直接读取普通目录或 SMB/UNC 共享，不依赖数据库、WebView 或云端账号；扫描、缩略图、查重、批量 EXIF 写入、水印都在本机完成（仅 GPS 地图选点按需拉取免 Key 开源地图瓦片与 Nominatim 地名检索）。
 
 当前版本 `0.2.0`，Windows 是主要开发和测试平台，Linux 与 macOS 共用同一套原生代码并由 GitHub Actions 自动构建三端预编译包。
 
-> **v0.2.0 核心升级**：全新「晨露 / 夜露」浅深双主题与磨砂亚克力界面 · 免 Key 五样式在线地图 GPS 选点（黑金 / 夜露 / 晨露 / 详图 / 卫星 + 中文地名搜索） · Rust 多线程并发批量 EXIF 写入 / 拍摄时间偏移 / 全量隐私脱敏 / 模板提取 / 回收站二次确认删除 · `v2` 视觉查重引擎与 1600px 真高清双栏对比工作台 · 大图灯箱与鼠标侧键 / 空白区返回。
+> **v0.2.0 核心升级**：全新「晨露 / 夜露」浅深双主题、双瞳光圈视觉标识与磨砂亚克力界面 · 免 Key 五样式在线地图 GPS 选点（黑金 / 夜露 / 晨露 / 详图 / 卫星 + 中文地名搜索） · Rust 多线程并发批量 EXIF 写入 / 拍摄时间偏移 / 全量隐私脱敏 / 模板提取 / 回收站二次确认删除 · `v2` 视觉查重引擎与 1600px 真高清双栏对比工作台 · 大图灯箱与鼠标侧键 / 空白区返回。
 
-[![Exif Studio 浏览界面](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/)
+[![Lumina EXIF 浏览界面（夜露深色）](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/)
+
+## 界面一览
+
+| 晨露浅色主题 | 影像统计仪表盘 |
+| :---: | :---: |
+| ![晨露浅色主题浏览界面](site/assets/browse-light.webp) | ![影像统计仪表盘](site/assets/stats.webp) |
+
+| 查重与画质优选（v2 视觉引擎） |
+| :---: |
+| ![查重与画质优选界面](site/assets/duplicates.webp) |
 
 ## 下载
 
@@ -89,6 +99,8 @@
 cargo run --release
 cargo run --release -- "D:\\Photos"
 cargo run --release -- "D:\\Photos" --stats
+cargo run --release -- "D:\\Photos" --duplicates
+cargo run --release -- "D:\\Photos" --light   # 临时以浅色「晨露」主题启动（支持 --light / --dark）
 ```
 
 构建产物：
@@ -164,8 +176,13 @@ exif-studio/
 ## 代码结构
 
 ```text
+assets/
+├── icon.svg           # 双瞳光圈矢量图标源稿
+├── icon_128.png       # 窗口 / 任务栏运行时内嵌图标
+└── icon.ico           # Windows .exe 多尺寸内嵌图标资源
+build.rs               # Windows MSVC 构建脚本（自动通过 rc.exe 嵌入 icon.ico）
 src/
-├── main.rs            # 入口、窗口、wgpu 初始化
+├── main.rs            # 入口、窗口图标、CLI 启动参数与 wgpu 初始化
 ├── app/               # 模块化 UI 与交互调度
 │   ├── mod.rs         # 全局状态、轮询、快捷键与 1600px 对比通道
 │   ├── tab.rs         # 标签页状态、批量草稿（含时间偏移/脱敏）

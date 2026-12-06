@@ -32,7 +32,7 @@ use crate::metacache::MetadataCache;
 use crate::model::{MediaEntry, MediaKind, is_writable_extension, trim_float};
 use crate::platform;
 use crate::scan::{self, ScanMsg};
-use crate::settings::{DuplicatesLayout, Settings};
+use crate::settings::{DuplicatesLayout, Settings, ThemeMode};
 use crate::thumbs::{ImageJob, ImageService};
 use crate::vision::{self, VisionCache, VisionMsg};
 use crate::watermark::{self, Recognition, WatermarkIndex};
@@ -43,9 +43,10 @@ use self::helpers::{
     default_collapsed_groups, duplicates_total_pages, entry_key, folder_title, go_duplicates_page,
     is_previewable, refresh_filter, same_folder,
 };
+pub use self::tab::ViewTab;
 use self::tab::{
     DUPLICATES_WATERFALL_CHUNK, DeleteRequest, DetailTab, DuplicateCompare, FolderTab,
-    LightboxState, QuarantineRequest, SCAN_FILTER_INTERVAL, ViewTab,
+    LightboxState, QuarantineRequest, SCAN_FILTER_INTERVAL,
 };
 
 pub(super) const THUMB_SIZE: u32 = 112;
@@ -137,11 +138,18 @@ pub(super) struct PendingAction {
 
 type FolderPicker = Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>>;
 
+#[derive(Default)]
+pub struct LaunchOptions {
+    pub initial: Option<PathBuf>,
+    pub initial_view: Option<ViewTab>,
+    pub theme_override: Option<ThemeMode>,
+}
+
 pub struct ExifStudioApp {
     pub(super) tabs: Vec<FolderTab>,
     pub(super) active: Option<usize>,
     next_tab_id: u64,
-    start_in_stats: bool,
+    start_view: Option<ViewTab>,
     folder_picker: Option<FolderPicker>,
     detail_loader: DetailsService,
     pub(super) ratings: RatingCatalog,
@@ -188,8 +196,22 @@ impl ExifStudioApp {
         initial: Option<PathBuf>,
         open_stats: bool,
     ) -> Self {
+        Self::with_options(
+            cc,
+            LaunchOptions {
+                initial,
+                initial_view: open_stats.then_some(ViewTab::Stats),
+                theme_override: None,
+            },
+        )
+    }
+
+    pub fn with_options(cc: &eframe::CreationContext<'_>, options: LaunchOptions) -> Self {
         install_fonts(&cc.egui_ctx);
-        let settings = Settings::load();
+        let mut settings = Settings::load();
+        if let Some(theme) = options.theme_override {
+            settings.theme = theme;
+        }
         widgets::apply_theme(&cc.egui_ctx, settings.theme);
 
         let cache_root = settings.cache_dir();
@@ -208,7 +230,7 @@ impl ExifStudioApp {
             tabs: Vec::new(),
             active: None,
             next_tab_id: 1,
-            start_in_stats: open_stats,
+            start_view: options.initial_view,
             folder_picker: None,
             detail_loader: DetailsService::new(),
             ratings,
@@ -249,7 +271,7 @@ impl ExifStudioApp {
             api_last_publish: Instant::now(),
         };
 
-        if let Some(path) = initial {
+        if let Some(path) = options.initial {
             app.open_path(path);
         }
         if app.settings.api_enabled {
@@ -308,10 +330,11 @@ impl ExifStudioApp {
             .position(|tab| same_folder(&tab.canonical, &canonical))
         {
             self.active = Some(index);
-            if self.start_in_stats {
-                self.tabs[index].view = ViewTab::Stats;
-                self.tabs[index].stats_dirty = true;
-                self.start_in_stats = false;
+            if let Some(view) = self.start_view.take() {
+                self.tabs[index].view = view;
+                if view == ViewTab::Stats {
+                    self.tabs[index].stats_dirty = true;
+                }
             }
             if let Some(path) = select {
                 self.request_action_at(index, TabAction::Select(path));
@@ -325,9 +348,8 @@ impl ExifStudioApp {
         let id = self.next_tab_id;
         self.next_tab_id = self.next_tab_id.saturating_add(1);
         let mut tab = FolderTab::new(id, folder, canonical);
-        if self.start_in_stats {
-            tab.view = ViewTab::Stats;
-            self.start_in_stats = false;
+        if let Some(view) = self.start_view.take() {
+            tab.view = view;
         }
         self.tabs.push(tab);
         let index = self.tabs.len() - 1;

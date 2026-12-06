@@ -1,21 +1,21 @@
 :root {
   color-scheme: dark;
-  --bg: #0b0d11;
-  --bg-soft: #0f1217;
-  --panel: #151920;
-  --panel-2: #1a1f27;
-  --line: #2a303a;
-  --line-soft: rgba(255, 255, 255, 0.07);
-  --text: #e8ecf2;
-  --muted: #97a1b1;
-  --muted-2: #717c8d;
-  --accent: #e8b666;
-  --accent-soft: rgba(232, 182, 102, 0.14);
-  --teal: #5ec7bb;
-  --teal-soft: rgba(94, 199, 187, 0.12);
+  --bg: #0b1019;
+  --bg-soft: #101624;
+  --panel: #141b2a;
+  --panel-2: #1a2336;
+  --line: #28354d;
+  --line-soft: rgba(148, 178, 224, 0.11);
+  --text: #ecf1f9;
+  --muted: #98a8c2;
+  --muted-2: #72829d;
+  --accent: #6ca8ff;
+  --accent-soft: rgba(108, 168, 255, 0.14);
+  --teal: #f2b858;
+  --teal-soft: rgba(242, 184, 88, 0.14);
   --red: #eb7878;
   --radius: 18px;
-  --shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  --shadow: 0 30px 80px rgba(0, 0, 0, 0.58);
   --font: "Inter", "Segoe UI", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --mono: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
 }
@@ -45,9 +45,9 @@ body::before {
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(900px 520px at 72% -8%, rgba(232, 182, 102, 0.13), transparent 65%),
-    radial-gradient(760px 500px at 8% 18%, rgba(94, 199, 187, 0.09), transparent 65%),
-    linear-gradient(180deg, #0b0d11 0%, #0b0d11 55%, #0a0c10 100%);
+    radial-gradient(920px 540px at 74% -6%, rgba(108, 168, 255, 0.16), transparent 65%),
+    radial-gradient(760px 520px at 10% 18%, rgba(242, 184, 88, 0.10), transparent 65%),
+    linear-gradient(180deg, #0b1019 0%, #0b1019 55%, #090d15 100%);
   pointer-events: none;
 }
 
@@ -65,7 +65,7 @@ body::after {
 }
 
 ::selection {
-  background: rgba(232, 182, 102, 0.28);
+  background: rgba(108, 168, 255, 0.30);
   color: #fff;
 }
 
@@ -115,8 +115,8 @@ a:focus-visible {
   top: 0;
   z-index: 50;
   border-bottom: 1px solid transparent;
-  background: rgba(11, 13, 17, 0.72);
-  backdrop-filter: blur(18px) saturate(130%);
+  background: rgba(11, 16, 25, 0.76);
+  backdrop-filter: blur(18px) saturate(135%);
 }
 
 .site-header.scrolled {
@@ -143,7 +143,7 @@ a:focus-visible {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  box-shadow: 0 6px 20px rgba(232, 182, 102, 0.18);
+  box-shadow: 0 6px 20px rgba(108, 168, 255, 0.24);
 }
 
 .brand small {
@@ -215,12 +215,12 @@ a:focus-visible {
 .button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #14100a;
+  color: #09111f;
 }
 
 .button.primary:hover {
-  background: #f0c27b;
-  border-color: #f0c27b;
+  background: #87b9ff;
+  border-color: #87b9ff;
 }
 
 .button.ghost {
@@ -273,7 +273,7 @@ a:focus-visible {
 }
 
 .hero h1 span {
-  background: linear-gradient(100deg, var(--accent), #f4d7a6 55%, var(--teal));
+  background: linear-gradient(100deg, #8ec0ff, #dcebff 50%, var(--teal));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -337,17 +337,17 @@ a:focus-visible {
   inset: 4% 8% auto;
   height: 70%;
   z-index: -1;
-  background: radial-gradient(closest-side, rgba(232, 182, 102, 0.24), transparent 72%);
-  filter: blur(55px);
+  background: radial-gradient(closest-side, rgba(108, 168, 255, 0.24), transparent 72%);
+  filter: blur(58px);
 }
 
 .app-frame {
   position: relative;
   padding: 10px;
-  border: 1px solid #343b47;
+  border: 1px solid #30405c;
   border-radius: 24px;
-  background: linear-gradient(180deg, #151a21, #0b0e12);
-  box-shadow: var(--shadow), 0 0 0 1px rgba(255, 255, 255, 0.035) inset;
+  background: linear-gradient(180deg, #162033, #0c121e);
+  box-shadow: var(--shadow), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
 }
 
 .app-frame::after {
@@ -511,6 +511,10 @@ a:focus-visible {
   gap: 18px;
 }
 
+.gallery figure.wide {
+  grid-column: 1 / -1;
+}
+
 figure {
   margin: 0;
   overflow: hidden;
@@ -558,8 +562,8 @@ figcaption strong {
   border: 1px solid var(--line-soft);
   border-radius: 24px;
   background:
-    radial-gradient(600px 300px at 92% 0%, rgba(94, 199, 187, 0.1), transparent 70%),
-    linear-gradient(160deg, #171c23, #10141a);
+    radial-gradient(600px 300px at 92% 0%, rgba(108, 168, 255, 0.14), transparent 70%),
+    linear-gradient(160deg, #161f31, #0f1522);
 }
 
 .perf-panel h2 {

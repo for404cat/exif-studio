@@ -257,7 +257,7 @@ fn handle_request(request: Request, token: &str, registry: &ApiRegistry) {
             200,
             &serde_json::json!({
                 "ok": true,
-                "name": "Exif Studio",
+                "name": "Lumina EXIF",
                 "version": env!("CARGO_PKG_VERSION"),
             }),
         ),

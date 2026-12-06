@@ -1,8 +1,14 @@
 # 更新日志
 
-本文件记录 Exif Studio 的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+本文件记录 Lumina EXIF（白露影像台，仓库与包名 `exif-studio`）的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]
+
+### 新增与焕新
+
+- **品牌与图标焕新**：对外界面、文档与项目主页升级为 **Lumina EXIF（白露影像台）**（仓库、包名与配置目录保持 `exif-studio` 兼容）；启用全新双瞳几何光圈图标（含矢量 SVG、运行时窗口/任务栏图标以及 Windows `.exe` 多尺寸 `.ico` 资源内嵌）。
+- **CLI 启动参数扩展**：新增 `--duplicates`（直接进入查重视图）以及 `--light` / `--dark`（临时覆写本次启动主题，不改写用户本地设置）。
+- **文档与演示截图刷新**：全面更新 `README.md`、`README.en.md` 与 GitHub Pages 文档站为新版四视图截图（夜露深色、晨露浅色、影像统计、查重优选）与双瞳冰蓝/暖珀视觉主题。
 
 ### 计划中
 

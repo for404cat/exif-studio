@@ -43,30 +43,43 @@ impl ExifStudioApp {
                 );
 
                 ui.horizontal_centered(|ui| {
-                    // 双瞳几何光圈 Logo（冰蓝外环 + 暖珀中心）
+                    // 双瞳几何光圈 Logo（深靛圆角底 + 冰蓝外环 + 暖珀中心）
                     let (logo_rect, _) =
                         ui.allocate_exact_size(Vec2::new(28.0, 28.0), Sense::hover());
-                    ui.painter().rect_filled(logo_rect, 8, p.surface_soft);
+                    ui.painter().rect_filled(
+                        logo_rect,
+                        8,
+                        if p.dark {
+                            Color32::from_rgb(18, 24, 38)
+                        } else {
+                            Color32::from_rgb(24, 32, 49)
+                        },
+                    );
                     ui.painter().rect_stroke(
                         logo_rect,
                         8,
-                        Stroke::new(1.0, p.border_strong),
+                        Stroke::new(1.0, widgets::color_soft(p.ice, 115)),
                         egui::StrokeKind::Inside,
                     );
                     let c = logo_rect.center();
-                    ui.painter().circle_stroke(c, 8.2, Stroke::new(1.8, p.ice));
-                    ui.painter().circle_filled(c, 3.3, p.amber);
+                    ui.painter().circle_stroke(
+                        c,
+                        8.2,
+                        Stroke::new(2.0, Color32::from_rgb(108, 168, 255)),
+                    );
+                    ui.painter()
+                        .circle_filled(c, 3.4, Color32::from_rgb(242, 184, 88));
 
                     ui.add_space(5.0);
                     ui.label(
-                        RichText::new("Exif Studio")
+                        RichText::new("Lumina EXIF")
                             .size(16.0)
                             .strong()
                             .color(p.text),
                     );
                     if ui.available_width() > 650.0 {
                         ui.label(
-                            RichText::new("白露 · 本地影像元数据工作台")
+                            RichText::new("白露影像台 · 本地元数据工作台")
                                 .size(11.0)
                                 .color(p.coffee),
                         );
@@ -305,7 +318,7 @@ impl ExifStudioApp {
 
                         ui.add_space(16.0);
                         ui.label(
-                            RichText::new("白露未晞 · 每一张照片都有据可查")
+                            RichText::new("Lumina EXIF · 白露影像台")
                                 .size(22.0)
                                 .strong()
                                 .color(p.text),
@@ -313,7 +326,7 @@ impl ExifStudioApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(
-                                "不建库、不上传、直读本地与 SMB — 元数据批量治理、多维感知查重、清单核验",
+                                "白露未晞，每一张照片都有据可查 — 不建库、不上传、直读本地与 SMB",
                             )
                             .size(12.5)
                             .color(p.muted),
@@ -345,7 +358,13 @@ impl ExifStudioApp {
                         ui.add_space(18.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                            for tag in ["EXIF 批量读写", "SHA-256 + DCT 查重", "高清同步对比", "隐私脱敏"] {
+                            for tag in [
+                                "多线程批量 EXIF",
+                                "在线地图选点",
+                                "SHA-256 + DCT 查重",
+                                "1600px 高清对比",
+                                "隐私脱敏",
+                            ] {
                                 widgets::pill(ui, tag, p.coffee);
                             }
                         });

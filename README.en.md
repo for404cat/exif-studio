@@ -1,16 +1,26 @@
-# Exif Studio
+# Lumina EXIF
 
 [简体中文](README.md) | English
 
-[Project page](https://for404cat.github.io/exif-studio/) · [GitHub](https://github.com/for404cat/exif-studio)
+[Project page](https://for404cat.github.io/exif-studio/index.en.html) · [GitHub](https://github.com/for404cat/exif-studio) · [Releases](https://github.com/for404cat/exif-studio/releases)
 
-A local-first metadata workbench for photos and videos, built with Rust and `egui`. It reads ordinary folders and SMB/UNC shares directly, with no database, WebView, or cloud account. Scanning, thumbnails, duplicate detection, batch EXIF writing and watermarking all run locally (only the optional GPS map picker fetches keyless open map tiles and Nominatim geocoding on demand).
+A local-first metadata workbench for photos and videos (formerly *Exif Studio*; repository, Cargo package and binary remain `exif-studio` for compatibility), built with Rust and `egui`. It reads ordinary folders and SMB/UNC shares directly, with no database, WebView, or cloud account. Scanning, thumbnails, duplicate detection, batch EXIF writing and watermarking all run locally (only the optional GPS map picker fetches keyless open map tiles and Nominatim geocoding on demand).
 
 Current version: `0.2.0`. Windows is the primary development and test platform; Linux and macOS share the same native codebase with automated tri-platform release builds via GitHub Actions.
 
-> **What's new in v0.2.0**: Dual Light/Dark frosted-acrylic UI · Keyless 5-style interactive online map GPS picker (Golden Dark / Dark Gray / Light Gray / OSM / Satellite + Nominatim place search) · Multi-threaded Rust batch EXIF writer, timestamp shift, full privacy scrub, template extraction & double-confirmed Recycle Bin deletion · Rewritten `v2` vision deduplication engine & 1600 px HD side-by-side compare workspace · Full-screen Lightbox with mouse Back button & blank-margin exit.
+> **What's new in v0.2.0**: Dual Light/Dark frosted-acrylic UI & new dual-iris aperture icon · Keyless 5-style interactive online map GPS picker (Golden Dark / Dark Gray / Light Gray / OSM / Satellite + Nominatim place search) · Multi-threaded Rust batch EXIF writer, timestamp shift, full privacy scrub, template extraction & double-confirmed Recycle Bin deletion · Rewritten `v2` vision deduplication engine & 1600 px HD side-by-side compare workspace · Full-screen Lightbox with mouse Back button & blank-margin exit.
 
-[![Exif Studio browse view](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/index.en.html)
+[![Lumina EXIF browse view (Dark)](site/assets/browse.webp)](https://for404cat.github.io/exif-studio/index.en.html)
+
+## Screenshots
+
+| Morning Dew Light Theme | Statistics Dashboard |
+| :---: | :---: |
+| ![Morning Dew light theme browse view](site/assets/browse-light.webp) | ![Statistics dashboard view](site/assets/stats.webp) |
+
+| Duplicate Detection & Quality Picks (v2 Vision Engine) |
+| :---: |
+| ![Duplicate detection and quality pick view](site/assets/duplicates.webp) |
 
 ## Download
 
@@ -89,6 +99,8 @@ Rust stable is required (edition 2024, at least 1.85) plus a working graphical e
 cargo run --release
 cargo run --release -- "D:\\Photos"
 cargo run --release -- "D:\\Photos" --stats
+cargo run --release -- "D:\\Photos" --duplicates
+cargo run --release -- "D:\\Photos" --light   # override startup theme (--light / --dark)
 ```
 
 Build output:
@@ -164,8 +176,13 @@ The cache location, limit and cleanup are available in Settings. Files on disk a
 ## Code layout
 
 ```text
+assets/
+├── icon.svg           # dual-iris aperture vector icon source
+├── icon_128.png       # runtime window / taskbar icon
+└── icon.ico           # multi-size Windows .exe embedded icon
+build.rs               # Windows MSVC build script embedding icon.ico via rc.exe
 src/
-├── main.rs            # entry point, window and wgpu setup
+├── main.rs            # entry point, window icon, CLI flags and wgpu setup
 ├── app/               # modular UI and interaction coordinator
 │   ├── mod.rs         # app state, polling, shortcuts and 1600px compare channel
 │   ├── tab.rs         # per-tab state and batch edit draft (time shift / privacy scrub)
