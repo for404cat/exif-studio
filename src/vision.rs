@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use image::{DynamicImage, GenericImageView, ImageReader, Limits};
 use serde::{Deserialize, Serialize};
 
+use crate::i18n;
 use crate::model::{MediaEntry, MediaKind, path_key};
 
 const CACHE_VERSION: u32 = 2;
@@ -38,19 +39,31 @@ impl DuplicateSensitivity {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::ExactOnly => "仅完全重复",
-            Self::Strict => "严格",
-            Self::Balanced => "标准",
-            Self::Loose => "宽松",
+            Self::ExactOnly => i18n::tr("仅完全重复", "Exact Only"),
+            Self::Strict => i18n::tr("严格", "Strict"),
+            Self::Balanced => i18n::tr("标准", "Balanced"),
+            Self::Loose => i18n::tr("宽松", "Loose"),
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::ExactOnly => "仅匹配字节完全一致的文件（SHA-256）",
-            Self::Strict => "匹配完全重复、重压缩或等比缩放副本",
-            Self::Balanced => "匹配重复副本与轻微抖动/曝光差异的连拍",
-            Self::Loose => "匹配较宽松的连拍、轻微裁切或明显曝光变化",
+            Self::ExactOnly => i18n::tr(
+                "仅匹配字节完全一致的文件（SHA-256）",
+                "Match only byte-identical files (SHA-256)",
+            ),
+            Self::Strict => i18n::tr(
+                "匹配完全重复、重压缩或等比缩放副本",
+                "Match exact duplicates, recompressed copies, and rescaled frames",
+            ),
+            Self::Balanced => i18n::tr(
+                "匹配重复副本与轻微抖动/曝光差异的连拍",
+                "Match duplicates plus burst shots with minor shake or exposure shifts",
+            ),
+            Self::Loose => i18n::tr(
+                "匹配较宽松的连拍、轻微裁切或明显曝光变化",
+                "Match looser bursts, slight crops, and stronger exposure changes",
+            ),
         }
     }
 
@@ -125,9 +138,9 @@ pub enum DuplicateKind {
 impl DuplicateKind {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Exact => "完全重复",
-            Self::NearDuplicate => "近似重复",
-            Self::SimilarBurst => "相似连拍",
+            Self::Exact => i18n::tr("完全重复", "Exact Match"),
+            Self::NearDuplicate => i18n::tr("近似重复", "Near Duplicate"),
+            Self::SimilarBurst => i18n::tr("相似连拍", "Burst / Similar"),
         }
     }
 }

@@ -61,6 +61,7 @@
 ### 界面与浏览
 
 - 浅色「晨露」/ 深色「夜露」双主题一键切换，克制磨砂亚克力卡片与双瞳氛围画布，带 180ms 视图过渡微动效。
+- 内置 **简体中文 / English** 双语界面，顶栏与设置页一键实时切换（无需重启，同步刷新窗口标题与 EXIF 字段名，支持 `--en` / `--zh` / `--lang` 启动参数）。
 - 多文件夹标签页，递归扫描，保留每个标签页的筛选、多选集合、统计和未保存编辑。
 - 缩略图网格虚拟滚动，支持连续缩放；只加载可见行的缩略图，支持 `Ctrl` / `Shift` / `Ctrl+A` 多选。
 - 全屏大图灯箱（点击预览或 `Space`）：滚轮缩放、双击 2×、拖拽平移、`←/→` 切图、`S` 星标，支持点击两侧空白、`Esc`、`Alt+←` 或鼠标侧键后退返回。
@@ -123,6 +124,7 @@ cargo run --release -- "D:\\Photos"
 cargo run --release -- "D:\\Photos" --stats
 cargo run --release -- "D:\\Photos" --duplicates
 cargo run --release -- "D:\\Photos" --light   # 临时以浅色「晨露」主题启动（支持 --light / --dark）
+cargo run --release -- "D:\\Photos" --en      # 临时以英文界面启动（支持 --en / --zh / --lang en）
 ```
 
 构建产物：
@@ -223,6 +225,7 @@ src/
 ├── scan.rs            # 流式发现 + 并行元数据读取
 ├── details.rs         # 后台完整 EXIF 详情
 ├── exif_io.rs         # EXIF 读写、分组、缩略图提取
+├── i18n.rs            # 中英双语实时本地化映射
 ├── video.rs           # MP4/MOV 容器解析
 ├── video_poster.rs
 ├── vision.rs          # SHA-256、pHash、H+V dHash、YCbCr 色彩网格与 ROI 锐度
@@ -254,7 +257,7 @@ src/
 - 感知哈希（pHash + H+V dHash）与 YCbCr 色彩网格用于识别连拍、副本、轻度曝光漂移与小幅裁剪，不是语义搜索。
 - 视频只读；Linux/macOS 封面依赖系统或外部工具（Quick Look、ffmpeg）。
 - LSB 水印不抗强有损处理，口令不是加密。
-- 界面目前只有中文，多语言尚未实现。
+- 界面目前内置简体中文与英文双语，更多语言正在规划中。
 - 本地 API 是只读快照，最多每秒刷新一次，不提供缩略图和完整 EXIF 分组。
 - 查重时 GPU 占用低是正常的：SHA-256、pHash/dHash 与 ROI 光学锐度均在 CPU 多线程计算。
 

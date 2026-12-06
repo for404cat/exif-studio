@@ -11,6 +11,7 @@ use eframe::egui::{
 use crate::cache::file_key;
 use crate::catalog::RatingCatalog;
 use crate::exif_io::{ExifField, ExifGroup};
+use crate::i18n;
 use crate::model::{
     MediaEntry, MediaKind, format_fps, format_friendly_datetime, format_friendly_local,
 };
@@ -67,7 +68,11 @@ pub fn is_raw_label(label: &str) -> bool {
 
 pub fn token_hint(token: &str) -> String {
     if token.is_empty() {
-        "未生成（保存时自动生成）".to_string()
+        i18n::tr(
+            "未生成（保存时自动生成）",
+            "Not generated (auto-created on save)",
+        )
+        .to_string()
     } else if token.len() > 22 {
         format!("{}…{}", &token[..10], &token[token.len() - 6..])
     } else {
@@ -273,7 +278,7 @@ fn short_folder_label(root: &Path, folder: &Path) -> String {
         .collect();
     match parts.last() {
         Some(last) => last.clone(),
-        None => "根目录".to_string(),
+        None => i18n::tr("根目录", "Root").to_string(),
     }
 }
 
@@ -307,7 +312,13 @@ pub fn show_folder_group_chips(
     let mut render = |ui: &mut Ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-            if folder_chip(ui, "全部目录", tab.folder_filter.is_none()).clicked() {
+            if folder_chip(
+                ui,
+                i18n::tr("全部目录", "All Folders"),
+                tab.folder_filter.is_none(),
+            )
+            .clicked()
+            {
                 tab.folder_filter = None;
                 tab.filter_dirty = true;
                 tab.reset_list_scroll = true;
@@ -329,9 +340,13 @@ pub fn show_folder_group_chips(
             if hidden > 0 {
                 let more = ui.add(
                     Button::new(
-                        RichText::new(format!("+{hidden} 更多"))
-                            .size(10.5)
-                            .color(p.ice),
+                        RichText::new(if i18n::is_en() {
+                            format!("+{hidden} more")
+                        } else {
+                            format!("+{hidden} 更多")
+                        })
+                        .size(10.5)
+                        .color(p.ice),
                     )
                     .fill(widgets::color_soft(p.ice, if p.dark { 20 } else { 14 }))
                     .stroke(Stroke::NONE)
@@ -346,11 +361,15 @@ pub fn show_folder_group_chips(
                 }
             } else if expanded && ordered.len() > 5 {
                 let less = ui.add(
-                    Button::new(RichText::new("收起").size(10.5).color(p.ice))
-                        .fill(widgets::color_soft(p.ice, if p.dark { 20 } else { 14 }))
-                        .stroke(Stroke::NONE)
-                        .corner_radius(6)
-                        .min_size(Vec2::new(0.0, 22.0)),
+                    Button::new(
+                        RichText::new(i18n::tr("收起", "Less"))
+                            .size(10.5)
+                            .color(p.ice),
+                    )
+                    .fill(widgets::color_soft(p.ice, if p.dark { 20 } else { 14 }))
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6)
+                    .min_size(Vec2::new(0.0, 22.0)),
                 );
                 if less.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -420,29 +439,50 @@ pub fn friendly_media_error(error: &str) -> String {
         "unsupported",
     ];
     if damaged.iter().any(|keyword| lower.contains(keyword)) {
-        return "照片文件可能已损坏，或该格式暂不支持".to_string();
+        return i18n::tr(
+            "照片文件可能已损坏，或该格式暂不支持",
+            "Image file appears corrupted or format is unsupported",
+        )
+        .to_string();
     }
     if lower.contains("network")
         || lower.contains("path was not found")
         || lower.contains("unreachable")
         || lower.contains("共享")
     {
-        return "无法访问网络共享，请检查连接后重试".to_string();
+        return i18n::tr(
+            "无法访问网络共享，请检查连接后重试",
+            "Cannot reach network share — check connection and retry",
+        )
+        .to_string();
     }
     if lower.contains("permission") || lower.contains("access is denied") || lower.contains("拒绝")
     {
-        return "没有读取该文件的权限".to_string();
+        return i18n::tr(
+            "没有读取该文件的权限",
+            "Permission denied reading this file",
+        )
+        .to_string();
     }
     if lower.contains("not found") || lower.contains("找不到") || lower.contains("已移动") {
-        return "文件已被移动、重命名或无法访问".to_string();
+        return i18n::tr(
+            "文件已被移动、重命名或无法访问",
+            "File was moved, renamed, or is unavailable",
+        )
+        .to_string();
     }
-    if error
-        .chars()
-        .any(|value| ('\u{4e00}'..='\u{9fff}').contains(&value))
+    if !i18n::is_en()
+        && error
+            .chars()
+            .any(|value| ('\u{4e00}'..='\u{9fff}').contains(&value))
     {
         return error.to_string();
     }
-    "无法读取该文件，文件可能已损坏或暂时不可用".to_string()
+    i18n::tr(
+        "无法读取该文件，文件可能已损坏或暂时不可用",
+        "Unable to read file — it may be damaged or unavailable",
+    )
+    .to_string()
 }
 
 pub fn duplicates_total_pages(group_count: usize) -> usize {
@@ -905,17 +945,30 @@ pub fn go_duplicates_page(tab: &mut FolderTab, target: usize, total_pages: usize
     let now = Instant::now();
     if target > last {
         tab.duplicates_scroll_top = true;
-        tab.duplicates_notice = Some(("已经是最后一页".to_string(), now));
+        tab.duplicates_notice = Some((
+            i18n::tr("已经是最后一页", "Already on the last page").to_string(),
+            now,
+        ));
         return;
     }
     if target == tab.duplicates_page {
         tab.duplicates_scroll_top = true;
-        tab.duplicates_notice = Some(("已经是第一页".to_string(), now));
+        tab.duplicates_notice = Some((
+            i18n::tr("已经是第一页", "Already on the first page").to_string(),
+            now,
+        ));
         return;
     }
     tab.duplicates_page = target;
     tab.duplicates_scroll_top = true;
-    tab.duplicates_notice = Some((format!("第 {} / {} 页", target + 1, total_pages), now));
+    tab.duplicates_notice = Some((
+        if i18n::is_en() {
+            format!("Page {} / {}", target + 1, total_pages)
+        } else {
+            format!("第 {} / {} 页", target + 1, total_pages)
+        },
+        now,
+    ));
 }
 
 pub fn group_value<'a>(group: &'a ExifGroup, label: &str) -> Option<&'a str> {
@@ -993,9 +1046,12 @@ pub fn show_details_pending(ui: &mut Ui, loading: bool) {
                 ui.spinner();
             }
             let message = if loading {
-                "正在读取文件元数据…"
+                i18n::tr("正在读取文件元数据…", "Loading file metadata…")
             } else {
-                "没有可显示的文件元数据"
+                i18n::tr(
+                    "没有可显示的文件元数据",
+                    "No metadata available for this file",
+                )
             };
             ui.label(RichText::new(message).size(12.5).color(p.muted));
         });
@@ -1011,14 +1067,16 @@ pub fn show_summary_line(ui: &mut Ui, fields: &[(String, String)]) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         for (label, value) in fields {
-            ui.label(RichText::new(label).size(10.5).color(p.coffee));
+            let label_disp = i18n::translate_exif_label(label);
+            let value_disp = i18n::translate_datetime_display(value);
+            ui.label(RichText::new(label_disp).size(10.5).color(p.coffee));
             let response = ui.add(Label::new(
-                RichText::new(widgets::truncate(value, 32))
+                RichText::new(widgets::truncate(&value_disp, 32))
                     .size(12.0)
                     .color(p.text),
             ));
-            if value.chars().count() > 32 {
-                response.hover_tip(value);
+            if value_disp.chars().count() > 32 {
+                response.hover_tip(value_disp);
             }
             ui.add_space(10.0);
         }
@@ -1031,23 +1089,23 @@ pub fn show_quick_facts(ui: &mut Ui, entry: &MediaEntry) {
             let info = entry.image.as_ref();
             vec![
                 (
-                    "相机",
+                    i18n::tr("相机", "Camera"),
                     info.and_then(|item| item.camera_label())
                         .unwrap_or_else(|| "—".to_string()),
                 ),
                 (
-                    "镜头",
+                    i18n::tr("镜头", "Lens"),
                     info.and_then(|item| item.lens.clone())
                         .filter(|value| !value.trim().is_empty())
                         .unwrap_or_else(|| "—".to_string()),
                 ),
                 (
-                    "曝光",
+                    i18n::tr("曝光", "Exposure"),
                     info.and_then(|item| item.exposure_label())
                         .unwrap_or_else(|| "—".to_string()),
                 ),
                 (
-                    "拍摄时间",
+                    i18n::tr("拍摄时间", "Date Taken"),
                     info.and_then(|item| item.taken_at)
                         .map(|value| format_friendly_datetime(&value))
                         .unwrap_or_else(|| "—".to_string()),
@@ -1058,23 +1116,23 @@ pub fn show_quick_facts(ui: &mut Ui, entry: &MediaEntry) {
             let info = entry.video.as_ref();
             vec![
                 (
-                    "编码格式",
+                    i18n::tr("编码格式", "Codec"),
                     info.and_then(|item| item.codec.clone())
                         .unwrap_or_else(|| "—".to_string()),
                 ),
                 (
-                    "封装格式",
+                    i18n::tr("封装格式", "Container"),
                     info.and_then(|item| item.container.clone())
                         .unwrap_or_else(|| "—".to_string()),
                 ),
                 (
-                    "帧率",
+                    i18n::tr("帧率", "Frame Rate"),
                     info.and_then(|item| item.fps)
                         .map(format_fps)
                         .unwrap_or_else(|| "—".to_string()),
                 ),
                 (
-                    "分辨率",
+                    i18n::tr("分辨率", "Resolution"),
                     info.and_then(|item| item.resolution_label())
                         .unwrap_or_else(|| "—".to_string()),
                 ),
@@ -1217,7 +1275,7 @@ pub fn show_video_placeholder(
     painter.text(
         rect.right_bottom() + Vec2::new(-14.0, -22.0),
         Align2::RIGHT_CENTER,
-        "点击用系统播放器打开",
+        i18n::tr("点击用系统播放器打开", "Click to open in system player"),
         FontId::proportional(10.5),
         if response.hovered() {
             p.amber
@@ -1249,23 +1307,44 @@ pub fn show_video_placeholder(
 
 pub fn build_info_text(entry: &MediaEntry, groups: &[ExifGroup], show_raw: bool) -> String {
     let mut text = String::new();
-    text.push_str(&format!("文件名: {}\n", entry.name));
-    text.push_str(&format!("路径: {}\n", entry.path.display()));
     text.push_str(&format!(
-        "类型: {} · {}\n",
+        "{}: {}\n",
+        i18n::tr("文件名", "Filename"),
+        entry.name
+    ));
+    text.push_str(&format!(
+        "{}: {}\n",
+        i18n::tr("路径", "Path"),
+        entry.path.display()
+    ));
+    text.push_str(&format!(
+        "{}: {} · {}\n",
+        i18n::tr("类型", "Type"),
         entry.kind.label(),
         entry.format_label()
     ));
-    text.push_str(&format!("大小: {}\n", entry.size_label()));
+    text.push_str(&format!(
+        "{}: {}\n",
+        i18n::tr("大小", "Size"),
+        entry.size_label()
+    ));
     if let Some(modified) = entry.modified {
-        text.push_str(&format!("修改时间: {}\n", format_friendly_local(&modified)));
+        text.push_str(&format!(
+            "{}: {}\n",
+            i18n::tr("修改时间", "Modified"),
+            format_friendly_local(&modified)
+        ));
     }
     if let Some(resolution) = entry.resolution_label() {
-        text.push_str(&format!("尺寸: {resolution}\n"));
+        text.push_str(&format!(
+            "{}: {resolution}\n",
+            i18n::tr("尺寸", "Dimensions")
+        ));
     }
     if let Some(at) = entry.taken_at() {
         text.push_str(&format!(
-            "拍摄/创建时间: {}\n",
+            "{}: {}\n",
+            i18n::tr("拍摄/创建时间", "Date Taken"),
             format_friendly_datetime(&at)
         ));
     }
@@ -1278,9 +1357,16 @@ pub fn build_info_text(entry: &MediaEntry, groups: &[ExifGroup], show_raw: bool)
         if fields.is_empty() {
             continue;
         }
-        text.push_str(&format!("\n[{}]\n", group.name));
+        text.push_str(&format!(
+            "\n[{}]\n",
+            i18n::translate_exif_group(&group.name)
+        ));
         for field in fields {
-            text.push_str(&format!("{}: {}\n", field.label, field.value));
+            text.push_str(&format!(
+                "{}: {}\n",
+                i18n::translate_exif_label(&field.label),
+                i18n::translate_datetime_display(&field.value)
+            ));
         }
     }
     text
@@ -1291,7 +1377,11 @@ pub fn field_label(ui: &mut Ui, label: &str, optional: bool) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(label).size(11.5).strong().color(p.muted));
         if optional {
-            ui.label(RichText::new("选填").size(9.5).color(p.coffee));
+            ui.label(
+                RichText::new(i18n::tr("选填", "Optional"))
+                    .size(9.5)
+                    .color(p.coffee),
+            );
         }
     });
 }
@@ -1359,11 +1449,16 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 
 pub fn datetime_field(ui: &mut Ui, value: &mut String) {
     let p = widgets::palette(ui);
-    field_label(ui, "拍摄时间", false);
+    field_label(ui, i18n::tr("拍摄时间", "Date Taken"), false);
     if value.trim().is_empty() {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("尚未设置").size(12.0).color(p.muted));
-            if widgets::btn_secondary(ui, "+ 添加拍摄时间").clicked() {
+            ui.label(
+                RichText::new(i18n::tr("尚未设置", "Not set"))
+                    .size(12.0)
+                    .color(p.muted),
+            );
+            if widgets::btn_secondary(ui, i18n::tr("+ 添加拍摄时间", "+ Set Date Taken")).clicked()
+            {
                 *value = chrono::Local::now().format("%Y:%m:%d %H:%M:%S").to_string();
             }
         });
@@ -1377,9 +1472,12 @@ pub fn datetime_field(ui: &mut Ui, value: &mut String) {
                 .desired_width(f32::INFINITY),
         );
         ui.label(
-            RichText::new("当前值不是标准 EXIF 时间格式，修改后请保持 YYYY:MM:DD HH:MM:SS。")
-                .size(10.0)
-                .color(p.amber),
+            RichText::new(i18n::tr(
+                "当前值不是标准 EXIF 时间格式，修改后请保持 YYYY:MM:DD HH:MM:SS。",
+                "Non-standard EXIF date format — use YYYY:MM:DD HH:MM:SS when editing.",
+            ))
+            .size(10.0)
+            .color(p.amber),
         );
         ui.add_space(6.0);
         return;
@@ -1393,38 +1491,38 @@ pub fn datetime_field(ui: &mut Ui, value: &mut String) {
                 egui::DragValue::new(&mut year)
                     .range(1970..=2100)
                     .speed(1.0)
-                    .suffix(" 年"),
+                    .suffix(i18n::tr(" 年", " Y")),
             );
             let m = ui.add(
                 egui::DragValue::new(&mut month)
                     .range(1..=12)
                     .speed(0.2)
-                    .suffix(" 月"),
+                    .suffix(i18n::tr(" 月", " M")),
             );
             let d = ui.add(
                 egui::DragValue::new(&mut day)
                     .range(1..=days_in_month(year, month))
                     .speed(0.2)
-                    .suffix(" 日"),
+                    .suffix(i18n::tr(" 日", " D")),
             );
             ui.add_space(6.0);
             let h = ui.add(
                 egui::DragValue::new(&mut hour)
                     .range(0..=23)
                     .speed(0.2)
-                    .suffix(" 时"),
+                    .suffix(i18n::tr(" 时", " h")),
             );
             let min = ui.add(
                 egui::DragValue::new(&mut minute)
                     .range(0..=59)
                     .speed(0.2)
-                    .suffix(" 分"),
+                    .suffix(i18n::tr(" 分", " m")),
             );
             let s = ui.add(
                 egui::DragValue::new(&mut second)
                     .range(0..=59)
                     .speed(0.2)
-                    .suffix(" 秒"),
+                    .suffix(i18n::tr(" 秒", " s")),
             );
             y.changed() || m.changed() || d.changed() || h.changed() || min.changed() || s.changed()
         })
@@ -1503,15 +1601,15 @@ pub fn tab_button(ui: &mut Ui, text: &str, selected: bool) -> egui::Response {
 
 pub fn orientation_options() -> Vec<(u16, &'static str)> {
     vec![
-        (1, "1 · 正常"),
-        (2, "2 · 水平翻转"),
-        (3, "3 · 旋转 180°"),
-        (4, "4 · 垂直翻转"),
-        (5, "5 · 转置"),
-        (6, "6 · 顺时针 90°"),
-        (7, "7 · 反转置"),
-        (8, "8 · 逆时针 90°"),
-        (0, "未设置（移除方向标签）"),
+        (1, i18n::tr("1 · 正常", "1 · Normal")),
+        (2, i18n::tr("2 · 水平翻转", "2 · Flip Horizontal")),
+        (3, i18n::tr("3 · 旋转 180°", "3 · Rotate 180°")),
+        (4, i18n::tr("4 · 垂直翻转", "4 · Flip Vertical")),
+        (5, i18n::tr("5 · 转置", "5 · Transpose")),
+        (6, i18n::tr("6 · 顺时针 90°", "6 · Rotate 90° CW")),
+        (7, i18n::tr("7 · 反转置", "7 · Transverse")),
+        (8, i18n::tr("8 · 逆时针 90°", "8 · Rotate 90° CCW")),
+        (0, i18n::tr("未设置（移除方向标签）", "Unset (Remove Tag)")),
     ]
 }
 
@@ -1520,7 +1618,7 @@ pub fn orientation_label(value: u16) -> &'static str {
         .into_iter()
         .find(|(option, _)| *option == value)
         .map(|(_, label)| label)
-        .unwrap_or("1 · 正常")
+        .unwrap_or_else(|| i18n::tr("1 · 正常", "1 · Normal"))
 }
 
 pub trait HoverTipExt {

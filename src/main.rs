@@ -4,16 +4,32 @@ use std::path::PathBuf;
 
 use eframe::egui;
 use exif_studio::app::{ExifStudioApp, LaunchOptions, ViewTab};
-use exif_studio::settings::ThemeMode;
+use exif_studio::i18n::{self, Language};
+use exif_studio::settings::{Settings, ThemeMode};
 
 fn main() -> eframe::Result<()> {
     let mut launch = LaunchOptions::default();
-    for arg in std::env::args().skip(1) {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--stats" => launch.initial_view = Some(ViewTab::Stats),
             "--duplicates" => launch.initial_view = Some(ViewTab::Duplicates),
             "--light" => launch.theme_override = Some(ThemeMode::Light),
             "--dark" => launch.theme_override = Some(ThemeMode::Dark),
+            "--en" => launch.lang_override = Some(Language::En),
+            "--zh" => launch.lang_override = Some(Language::ZhCn),
+            "--lang" => {
+                if let Some(code) = args.next()
+                    && let Some(lang) = Language::from_arg(&code)
+                {
+                    launch.lang_override = Some(lang);
+                }
+            }
+            _ if arg.starts_with("--lang=") => {
+                if let Some(lang) = Language::from_arg(&arg["--lang=".len()..]) {
+                    launch.lang_override = Some(lang);
+                }
+            }
             _ if !arg.starts_with('-') && launch.initial.is_none() => {
                 launch.initial = Some(PathBuf::from(arg));
             }
@@ -21,12 +37,17 @@ fn main() -> eframe::Result<()> {
         }
     }
 
+    let initial_lang = launch
+        .lang_override
+        .unwrap_or_else(|| Settings::load().language);
+    i18n::set(initial_lang);
+
     // 部分 Intel 驱动上 wgpu 的 WGL 后端会栈溢出，仅启用 DX12/Vulkan。
     let mut wgpu_setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
     wgpu_setup.instance_descriptor.backends = eframe::wgpu::Backends::PRIMARY;
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Lumina EXIF · 白露影像台")
+        .with_title(initial_lang.window_title())
         .with_inner_size([1380.0, 900.0])
         .with_min_inner_size([1080.0, 700.0]);
     if let Some(icon) = load_app_icon() {

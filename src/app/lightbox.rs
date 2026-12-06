@@ -3,6 +3,7 @@ use eframe::egui::{
     Stroke, Vec2,
 };
 
+use crate::i18n;
 use crate::model::MediaKind;
 use crate::platform;
 use crate::widgets;
@@ -195,22 +196,22 @@ impl ExifStudioApp {
                                 );
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if widgets::btn_secondary(ui, "关闭 (Esc)").clicked() {
+                                    if widgets::btn_secondary(ui, i18n::tr("关闭 (Esc)", "Close (Esc)")).clicked() {
                                         close = true;
                                     }
                                     let star_resp = if is_fav {
-                                        widgets::btn_tinted(ui, "★ 已星标", p.amber)
+                                        widgets::btn_tinted(ui, i18n::tr("★ 已星标", "★ Starred"), p.amber)
                                     } else {
-                                        widgets::btn_secondary(ui, "☆ 星标 (S)")
+                                        widgets::btn_secondary(ui, i18n::tr("☆ 星标 (S)", "☆ Star (S)"))
                                     };
                                     if star_resp.clicked() {
                                         toggle_star = true;
                                     }
-                                    if widgets::btn_ghost(ui, "适应窗口 (0)").clicked() {
+                                    if widgets::btn_ghost(ui, i18n::tr("适应窗口 (0)", "Fit (0)")).clicked() {
                                         lb.zoom = 1.0;
                                         lb.pan = Vec2::ZERO;
                                     }
-                                    if widgets::btn_ghost(ui, "打开位置").clicked() {
+                                    if widgets::btn_ghost(ui, i18n::tr("打开位置", "Show in Folder")).clicked() {
                                         reveal = true;
                                     }
                                 });
@@ -228,10 +229,10 @@ impl ExifStudioApp {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if widgets::btn_secondary(ui, "← 上一张").clicked() {
+                                    if widgets::btn_secondary(ui, i18n::tr("← 上一张", "← Prev")).clicked() {
                                         step = -1;
                                     }
-                                    if widgets::btn_secondary(ui, "下一张 →").clicked() {
+                                    if widgets::btn_secondary(ui, i18n::tr("下一张 →", "Next →")).clicked() {
                                         step = 1;
                                     }
                                     ui.add_space(10.0);
@@ -251,9 +252,10 @@ impl ExifStudioApp {
                                     );
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         ui.label(
-                                            RichText::new(
+                                            RichText::new(i18n::tr(
                                                 "滚轮缩放 · 双击 2× · 点击空白/侧键/Esc 返回",
-                                            )
+                                                "Wheel zoom · Double-click 2× · Click margin / Back / Esc to close",
+                                            ))
                                             .size(10.5)
                                             .color(p.coffee),
                                         );

@@ -11,6 +11,7 @@ use eframe::egui::{
     TextureHandle, TextureOptions, Ui, Vec2,
 };
 
+use crate::i18n;
 use crate::settings::ThemeMode;
 use crate::widgets;
 
@@ -43,23 +44,36 @@ impl MapStyle {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::GoldenDark => "黑金",
-            Self::ArcGisDark => "夜露",
-            Self::ArcGisLight => "晨露",
-            Self::OsmStandard => "详图",
-            Self::ArcGisImagery => "卫星",
+            Self::GoldenDark => i18n::tr("黑金", "Noir Gold"),
+            Self::ArcGisDark => i18n::tr("夜露", "Dark"),
+            Self::ArcGisLight => i18n::tr("晨露", "Light"),
+            Self::OsmStandard => i18n::tr("详图", "OSM"),
+            Self::ArcGisImagery => i18n::tr("卫星", "Satellite"),
         }
     }
 
     pub fn tooltip(self) -> &'static str {
         match self {
-            Self::GoldenDark => {
-                "深碳夜蓝 + 暖金主干道（Cellular-Z 黑金道路风，基于 OpenStreetMap）"
-            }
-            Self::ArcGisDark => "Esri ArcGIS 极简暗灰底图（零杂讯建筑与道路）",
-            Self::ArcGisLight => "Esri ArcGIS 极简浅灰底图（适配浅色晨露模式）",
-            Self::OsmStandard => "OpenStreetMap 原色详图（含完整中文路名与地标）",
-            Self::ArcGisImagery => "Esri World Imagery 高清卫星航拍图",
+            Self::GoldenDark => i18n::tr(
+                "深碳夜蓝 + 暖金主干道（Cellular-Z 黑金道路风，基于 OpenStreetMap）",
+                "Deep charcoal navy with warm amber roads (OpenStreetMap)",
+            ),
+            Self::ArcGisDark => i18n::tr(
+                "Esri ArcGIS 极简暗灰底图（零杂讯建筑与道路）",
+                "Esri ArcGIS minimal dark gray canvas",
+            ),
+            Self::ArcGisLight => i18n::tr(
+                "Esri ArcGIS 极简浅灰底图（适配浅色晨露模式）",
+                "Esri ArcGIS minimal light gray canvas",
+            ),
+            Self::OsmStandard => i18n::tr(
+                "OpenStreetMap 原色详图（含完整中文路名与地标）",
+                "Standard OpenStreetMap street map",
+            ),
+            Self::ArcGisImagery => i18n::tr(
+                "Esri World Imagery 高清卫星航拍图",
+                "Esri World Imagery satellite view",
+            ),
         }
     }
 
@@ -967,7 +981,7 @@ pub fn render_map_canvas(
     // 左上角：样式切换胶囊条（5 种免 Key 地图样式）
     let top_left_rect = Rect::from_min_size(
         rect.left_top() + Vec2::new(10.0, 10.0),
-        Vec2::new(260.0, 28.0),
+        Vec2::new(if i18n::is_en() { 330.0 } else { 260.0 }, 28.0),
     );
     let mut style_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -1010,7 +1024,11 @@ pub fn render_map_canvas(
     overlay_rects.push(style_frame.response.rect);
 
     // 右上角：缩放 / 居中 / 展开全屏
-    let right_bar_w = if show_expand_btn { 176.0 } else { 96.0 };
+    let right_bar_w = if show_expand_btn {
+        if i18n::is_en() { 196.0 } else { 176.0 }
+    } else {
+        96.0
+    };
     let top_right_rect = Rect::from_min_size(
         Pos2::new(rect.right() - right_bar_w - 10.0, rect.top() + 10.0),
         Vec2::new(right_bar_w, 28.0),
@@ -1029,17 +1047,24 @@ pub fn render_map_canvas(
             ui.spacing_mut().item_spacing.x = 3.0;
             if show_expand_btn {
                 let expand = ui.add(
-                    egui::Button::new(RichText::new("大地图选点").size(11.0).color(p.ice))
-                        .fill(widgets::color_soft(p.ice, 28))
-                        .stroke(Stroke::NONE)
-                        .corner_radius(6)
-                        .min_size(Vec2::new(72.0, 22.0)),
+                    egui::Button::new(
+                        RichText::new(i18n::tr("大地图选点", "Full Map"))
+                            .size(11.0)
+                            .color(p.ice),
+                    )
+                    .fill(widgets::color_soft(p.ice, 28))
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6)
+                    .min_size(Vec2::new(72.0, 22.0)),
                 );
                 if expand.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 if expand
-                    .on_hover_text("展开全屏地图搜索地名并精准选点")
+                    .on_hover_text(i18n::tr(
+                        "展开全屏地图搜索地名并精准选点",
+                        "Open full-screen map with place search",
+                    ))
                     .clicked()
                 {
                     open_fullscreen = true;
@@ -1055,7 +1080,7 @@ pub fn render_map_canvas(
             if z_in.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if z_in.on_hover_text("放大").clicked() {
+            if z_in.on_hover_text(i18n::tr("放大", "Zoom in")).clicked() {
                 zoom_delta_btn = 1.0;
             }
             let z_out = ui.add(
@@ -1068,7 +1093,7 @@ pub fn render_map_canvas(
             if z_out.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if z_out.on_hover_text("缩小").clicked() {
+            if z_out.on_hover_text(i18n::tr("缩小", "Zoom out")).clicked() {
                 zoom_delta_btn = -1.0;
             }
             if state.marker.is_some() {
@@ -1082,7 +1107,10 @@ pub fn render_map_canvas(
                 if loc.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
-                if loc.on_hover_text("居中到当前坐标点").clicked() {
+                if loc
+                    .on_hover_text(i18n::tr("居中到当前坐标点", "Center on marker"))
+                    .clicked()
+                {
                     recenter_marker = true;
                 }
             }
@@ -1115,14 +1143,26 @@ pub fn render_map_canvas(
     let footer_left = if let Some((lat, lon)) = state.marker {
         format!("{lat:.6}, {lon:.6}  ·  Z{:.0}", state.zoom)
     } else if missing_tiles > 0 && service.has_inflight() {
-        "正在加载在线开源瓦片…  点击地图任意位置落点".to_string()
+        i18n::tr(
+            "正在加载在线开源瓦片…  点击地图任意位置落点",
+            "Loading open map tiles… Click anywhere to drop a pin",
+        )
+        .to_string()
     } else if let Some(err) = &service.last_network_error {
         format!(
-            "离线/网络受限（仍可点击落点）：{}",
+            "{}{}",
+            i18n::tr(
+                "离线/网络受限（仍可点击落点）：",
+                "Offline / limited network (still clickable): "
+            ),
             widgets::truncate(err, 28)
         )
     } else {
-        "左键点击选点 · 拖拽平移 · 滚轮缩放".to_string()
+        i18n::tr(
+            "左键点击选点 · 拖拽平移 · 滚轮缩放",
+            "Click to pick · Drag to pan · Scroll to zoom",
+        )
+        .to_string()
     };
     let pill_h = 22.0;
     let footer_bg = Rect::from_min_max(
@@ -1238,7 +1278,7 @@ pub fn show_map_picker_modal(
                     // 顶部工具栏：标题 + 搜索框 + 确认/取消
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("在线地图选点")
+                            RichText::new(i18n::tr("在线地图选点", "GPS Map Picker"))
                                 .size(16.0)
                                 .strong()
                                 .color(p.text),
@@ -1249,12 +1289,15 @@ pub fn show_map_picker_modal(
 
                         let search_resp = ui.add(
                             TextEdit::singleline(&mut modal.state.search_query)
-                                .hint_text("搜索地名或直接输入「纬度, 经度」后回车…")
+                                .hint_text(i18n::tr(
+                                    "搜索地名或直接输入「纬度, 经度」后回车…",
+                                    "Search place or enter \"lat, lon\" and press Enter…",
+                                ))
                                 .desired_width((ui.available_width() - 320.0).clamp(160.0, 380.0)),
                         );
                         let trigger_search = (search_resp.lost_focus()
                             && ui.input(|i| i.key_pressed(Key::Enter)))
-                            || widgets::btn_secondary(ui, "定位").clicked();
+                            || widgets::btn_secondary(ui, i18n::tr("定位", "Go")).clicked();
 
                         if trigger_search && !modal.state.search_query.trim().is_empty() {
                             if let Some((lat, lon)) =
@@ -1274,13 +1317,16 @@ pub fn show_map_picker_modal(
                         }
 
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if widgets::btn_secondary(ui, "取消").clicked() {
+                            if widgets::btn_secondary(ui, i18n::tr("取消", "Cancel")).clicked() {
                                 action = MapModalAction::Close;
                             }
                             let can_confirm = modal.state.marker.is_some();
                             let confirm = ui.add_enabled(
                                 can_confirm,
-                                widgets::button_primary_widget(ui, "使用所选坐标"),
+                                widgets::button_primary_widget(
+                                    ui,
+                                    i18n::tr("使用所选坐标", "Use Coordinates"),
+                                ),
                             );
                             if confirm.clicked()
                                 && let Some((lat, lon)) = modal.state.marker
@@ -1324,9 +1370,17 @@ pub fn show_map_picker_modal(
                     ui.horizontal(|ui| {
                         let coord_text = match modal.state.marker {
                             Some((lat, lon)) => {
-                                format!("已选坐标：纬度 {lat:.6}  ·  经度 {lon:.6}")
+                                if i18n::is_en() {
+                                    format!("Selected: Lat {lat:.6}  ·  Lon {lon:.6}")
+                                } else {
+                                    format!("已选坐标：纬度 {lat:.6}  ·  经度 {lon:.6}")
+                                }
                             }
-                            None => "在地图上单击即可选取经纬度坐标".to_string(),
+                            None => i18n::tr(
+                                "在地图上单击即可选取经纬度坐标",
+                                "Click anywhere on the map to pick coordinates",
+                            )
+                            .to_string(),
                         };
                         ui.label(
                             RichText::new(coord_text)
@@ -1336,9 +1390,10 @@ pub fn show_map_picker_modal(
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(
-                                RichText::new(
+                                RichText::new(i18n::tr(
                                     "滚轮缩放 · 拖拽平移 · 点击遮罩空白 / 鼠标侧键 / Esc 返回",
-                                )
+                                    "Wheel zoom · Drag pan · Click backdrop / Mouse Back / Esc to close",
+                                ))
                                 .size(10.5)
                                 .color(p.coffee),
                             );

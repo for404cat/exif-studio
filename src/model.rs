@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Datelike, Local, NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
 
+use crate::i18n;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MediaKind {
     Image,
@@ -13,8 +15,8 @@ pub enum MediaKind {
 impl MediaKind {
     pub fn label(self) -> &'static str {
         match self {
-            MediaKind::Image => "图片",
-            MediaKind::Video => "视频",
+            MediaKind::Image => i18n::tr("图片", "Photo"),
+            MediaKind::Video => i18n::tr("视频", "Video"),
         }
     }
 }
@@ -366,6 +368,19 @@ pub fn format_datetime(value: &NaiveDateTime) -> String {
 }
 
 pub fn format_friendly_datetime(value: &NaiveDateTime) -> String {
+    if i18n::is_en() {
+        const WEEKDAYS_EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        let weekday = WEEKDAYS_EN[value.weekday().num_days_from_monday() as usize];
+        return format!(
+            "{}-{:02}-{:02} ({}) {:02}:{:02}",
+            value.year(),
+            value.month(),
+            value.day(),
+            weekday,
+            value.hour(),
+            value.minute()
+        );
+    }
     const WEEKDAYS: [&str; 7] = [
         "星期一",
         "星期二",

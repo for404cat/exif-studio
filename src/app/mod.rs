@@ -25,6 +25,7 @@ use crate::cache::CacheStore;
 use crate::catalog::RatingCatalog;
 use crate::details::{self, DetailsService};
 use crate::exif_io;
+use crate::i18n::{self, Language};
 use crate::map_picker::{
     self, MapModalAction, MapPickerModal, MapPickerTarget, MapService, MapViewState,
 };
@@ -143,6 +144,7 @@ pub struct LaunchOptions {
     pub initial: Option<PathBuf>,
     pub initial_view: Option<ViewTab>,
     pub theme_override: Option<ThemeMode>,
+    pub lang_override: Option<Language>,
 }
 
 pub struct ExifStudioApp {
@@ -202,6 +204,7 @@ impl ExifStudioApp {
                 initial,
                 initial_view: open_stats.then_some(ViewTab::Stats),
                 theme_override: None,
+                lang_override: None,
             },
         )
     }
@@ -212,6 +215,10 @@ impl ExifStudioApp {
         if let Some(theme) = options.theme_override {
             settings.theme = theme;
         }
+        if let Some(lang) = options.lang_override {
+            settings.language = lang;
+        }
+        i18n::set(settings.language);
         widgets::apply_theme(&cc.egui_ctx, settings.theme);
 
         let cache_root = settings.cache_dir();
@@ -280,7 +287,13 @@ impl ExifStudioApp {
                 app.settings.save();
             }
             if let Err(error) = app.restart_api() {
-                app.set_toast(ToastKind::Error, format!("本地 API 启动失败：{error}"));
+                app.set_toast(
+                    ToastKind::Error,
+                    format!(
+                        "{}{error}",
+                        i18n::tr("本地 API 启动失败：", "Failed to start local API: ")
+                    ),
+                );
             }
         }
         app.settings_draft = app.settings.clone();
@@ -340,7 +353,14 @@ impl ExifStudioApp {
                 self.request_action_at(index, TabAction::Select(path));
             } else {
                 let name = folder_title(&folder);
-                self.set_toast(ToastKind::Info, format!("{name} 已在标签页中打开"));
+                self.set_toast(
+                    ToastKind::Info,
+                    if i18n::is_en() {
+                        format!("{name} is already open in a tab")
+                    } else {
+                        format!("{name} 已在标签页中打开")
+                    },
+                );
             }
             return;
         }
@@ -359,10 +379,16 @@ impl ExifStudioApp {
 
     pub(super) fn choose_folder(&mut self, ctx: &egui::Context) {
         if self.folder_picker.is_some() {
-            self.set_toast(ToastKind::Info, "文件夹选择窗口已打开");
+            self.set_toast(
+                ToastKind::Info,
+                i18n::tr("文件夹选择窗口已打开", "Folder picker is already open"),
+            );
             return;
         }
-        let mut dialog = rfd::AsyncFileDialog::new().set_title("打开照片 / 视频文件夹");
+        let mut dialog = rfd::AsyncFileDialog::new().set_title(i18n::tr(
+            "打开照片 / 视频文件夹",
+            "Open Photo / Video Folder",
+        ));
         if let Some(folder) = self.active.and_then(|index| self.tabs.get(index))
             && folder.folder.is_dir()
         {
@@ -887,8 +913,14 @@ impl ExifStudioApp {
         }
         let mut new_details = details::build_details(&new_entry);
         new_details.last_saved = Some(match &backup_name {
-            Some(name) => format!("已写入文件 · 备份 {name}"),
-            None => "已写入文件".to_string(),
+            Some(name) => {
+                if i18n::is_en() {
+                    format!("Saved · backup {name}")
+                } else {
+                    format!("已写入文件 · 备份 {name}")
+                }
+            }
+            None => i18n::tr("已写入文件", "Saved").to_string(),
         });
         tab.set_single_selection(path);
         tab.details_request = None;
@@ -900,8 +932,14 @@ impl ExifStudioApp {
         self.api_dirty = true;
 
         let message = match backup_name {
-            Some(name) => format!("EXIF 已保存，原文件备份为 {name}"),
-            None => "EXIF 已保存".to_string(),
+            Some(name) => {
+                if i18n::is_en() {
+                    format!("EXIF saved (backup: {name})")
+                } else {
+                    format!("EXIF 已保存，原文件备份为 {name}")
+                }
+            }
+            None => i18n::tr("EXIF 已保存", "EXIF saved").to_string(),
         };
         self.set_toast(ToastKind::Success, message);
     }
@@ -938,7 +976,10 @@ impl ExifStudioApp {
         tab.stats_dirty = true;
         self.request_preview(&new_entry);
         self.api_dirty = true;
-        self.set_toast(ToastKind::Info, "已重新读取文件元数据");
+        self.set_toast(
+            ToastKind::Info,
+            i18n::tr("已重新读取文件元数据", "Reloaded file metadata"),
+        );
     }
 
     pub(super) fn invalidate_entry_visuals(&mut self, entry: &MediaEntry) {
@@ -1086,15 +1127,26 @@ impl ExifStudioApp {
                 } else if total == 0 {
                     self.set_toast(
                         ToastKind::Info,
-                        format!("{name} 中没有找到支持的图片或视频"),
+                        if i18n::is_en() {
+                            format!("No supported photos or videos found in {name}")
+                        } else {
+                            format!("{name} 中没有找到支持的图片或视频")
+                        },
                     );
                 } else {
                     self.set_toast(
                         ToastKind::Success,
-                        format!(
-                            "{name} 扫描完成 · {total} 个文件 · {:.1} 秒",
-                            elapsed.as_secs_f64()
-                        ),
+                        if i18n::is_en() {
+                            format!(
+                                "{name} scanned · {total} files · {:.1}s",
+                                elapsed.as_secs_f64()
+                            )
+                        } else {
+                            format!(
+                                "{name} 扫描完成 · {total} 个文件 · {:.1} 秒",
+                                elapsed.as_secs_f64()
+                            )
+                        },
                     );
                 }
             }
@@ -1659,6 +1711,12 @@ impl ExifStudioApp {
         if previous.theme != self.settings.theme {
             widgets::apply_theme(ctx, self.settings.theme);
         }
+        if previous.language != self.settings.language {
+            i18n::set(self.settings.language);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+                self.settings.language.window_title().to_string(),
+            ));
+        }
         if previous.duplicates_sensitivity != self.settings.duplicates_sensitivity {
             let sens = self.settings.duplicates_sensitivity;
             for tab in &mut self.tabs {
@@ -1702,16 +1760,25 @@ impl ExifStudioApp {
 
         if let Some(error) = api_failure {
             self.show_settings = true;
-            self.set_toast(ToastKind::Error, format!("本地 API 启动失败：{error}"));
+            self.set_toast(
+                ToastKind::Error,
+                format!(
+                    "{}{error}",
+                    i18n::tr("本地 API 启动失败：", "Failed to start local API: ")
+                ),
+            );
             return;
         }
         self.show_settings = false;
         self.set_toast(
             ToastKind::Success,
             if cache_dir_changed {
-                "设置已保存 · 缓存目录已切换"
+                i18n::tr(
+                    "设置已保存 · 缓存目录已切换",
+                    "Settings saved · Cache directory updated",
+                )
             } else {
-                "设置已保存"
+                i18n::tr("设置已保存", "Settings saved")
             },
         );
     }
@@ -2104,7 +2171,11 @@ impl eframe::App for ExifStudioApp {
                     }
                     self.set_toast(
                         ToastKind::Success,
-                        format!("已从地图填入坐标：{lat_str}, {lon_str}"),
+                        if i18n::is_en() {
+                            format!("Applied map coordinates: {lat_str}, {lon_str}")
+                        } else {
+                            format!("已从地图填入坐标：{lat_str}, {lon_str}")
+                        },
                     );
                 }
             }

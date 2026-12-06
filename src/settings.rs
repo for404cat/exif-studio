@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{self, Language};
 use crate::platform;
 use crate::vision::DuplicateSensitivity;
 
@@ -22,8 +23,15 @@ pub enum ThemeMode {
 impl ThemeMode {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Light => "晨露浅色",
-            Self::Dark => "夜露深色",
+            Self::Light => i18n::tr("晨露浅色", "Morning Dew (Light)"),
+            Self::Dark => i18n::tr("夜露深色", "Night Dew (Dark)"),
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::Light => i18n::tr("晨露", "Light"),
+            Self::Dark => i18n::tr("夜露", "Dark"),
         }
     }
 
@@ -45,8 +53,8 @@ pub enum DuplicatesLayout {
 impl DuplicatesLayout {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Paged => "分页列表",
-            Self::Waterfall => "双列瀑布流",
+            Self::Paged => i18n::tr("分页列表", "Paged"),
+            Self::Waterfall => i18n::tr("双列瀑布流", "Two-Column"),
         }
     }
 }
@@ -62,9 +70,9 @@ pub enum PhotoSort {
 impl PhotoSort {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Filename => "文件名",
-            Self::TakenTime => "拍摄时间（新→旧）",
-            Self::Resolution => "分辨率（高→低）",
+            Self::Filename => i18n::tr("文件名", "Filename"),
+            Self::TakenTime => i18n::tr("拍摄时间（新→旧）", "Date Taken (Newest)"),
+            Self::Resolution => i18n::tr("分辨率（高→低）", "Resolution (Highest)"),
         }
     }
 }
@@ -90,11 +98,11 @@ impl DuplicateSort {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Count => "重复数量（高→低）",
-            Self::Reclaimable => "可省空间（大→小）",
-            Self::Similarity => "相似度（高→低）",
-            Self::TakenTime => "拍摄时间（新→旧）",
-            Self::Resolution => "分辨率（高→低）",
+            Self::Count => i18n::tr("重复数量（高→低）", "Group Size (Most)"),
+            Self::Reclaimable => i18n::tr("可省空间（大→小）", "Space Saved (Most)"),
+            Self::Similarity => i18n::tr("相似度（高→低）", "Similarity (Highest)"),
+            Self::TakenTime => i18n::tr("拍摄时间（新→旧）", "Date Taken (Newest)"),
+            Self::Resolution => i18n::tr("分辨率（高→低）", "Resolution (Highest)"),
         }
     }
 }
@@ -112,6 +120,7 @@ pub struct Settings {
     pub duplicates_layout: DuplicatesLayout,
     pub duplicates_sensitivity: DuplicateSensitivity,
     pub theme: ThemeMode,
+    pub language: Language,
     pub photo_sort: PhotoSort,
     pub duplicates_sort: DuplicateSort,
     pub api_enabled: bool,
@@ -132,6 +141,7 @@ impl Default for Settings {
             duplicates_layout: DuplicatesLayout::default(),
             duplicates_sensitivity: DuplicateSensitivity::default(),
             theme: ThemeMode::default(),
+            language: Language::default(),
             photo_sort: PhotoSort::default(),
             duplicates_sort: DuplicateSort::default(),
             api_enabled: false,

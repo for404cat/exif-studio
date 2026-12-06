@@ -4,6 +4,7 @@ pub mod cache;
 pub mod catalog;
 pub mod details;
 pub mod exif_io;
+pub mod i18n;
 pub mod map_picker;
 pub mod metacache;
 pub mod model;

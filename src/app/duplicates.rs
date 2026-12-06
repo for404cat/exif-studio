@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 
 use crate::catalog::RatingCatalog;
+use crate::i18n;
 use crate::model::{MediaEntry, format_bytes, format_friendly_datetime};
 use crate::settings::{DuplicateSort, DuplicatesLayout};
 use crate::thumbs::ImageJob;
@@ -163,25 +164,29 @@ impl ExifStudioApp {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new("照片查重与画质优选")
-                            .size(22.0)
-                            .strong()
-                            .color(p.text),
+                        RichText::new(i18n::tr(
+                            "照片查重与画质优选",
+                            "Duplicate Detection & Quality Picks",
+                        ))
+                        .size(22.0)
+                        .strong()
+                        .color(p.text),
                     );
                     ui.label(
-                        RichText::new(
+                        RichText::new(i18n::tr(
                             "SHA-256 精确匹配 · DCT pHash + 双轴 dHash + 空间色彩 · 单击预选，双击或点「高清对比」进入对比台",
-                        )
+                            "SHA-256 exact match · DCT pHash + H/V dHash + YCbCr grid · Click to focus, double-click or press HD Compare",
+                        ))
                         .size(11.0)
                         .color(p.coffee),
                     );
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if tab.vision.is_some() {
-                        if ui.button("取消分析").clicked() {
+                        if ui.button(i18n::tr("取消分析", "Cancel")).clicked() {
                             cancel = true;
                         }
-                    } else if ui.button("重新分析").clicked() {
+                    } else if ui.button(i18n::tr("重新分析", "Re-analyze")).clicked() {
                         restart = true;
                     }
                     if let Some(report) = &tab.vision_report
@@ -189,14 +194,17 @@ impl ExifStudioApp {
                         && ui
                             .add(
                                 Button::new(
-                                    RichText::new("清理全部非优选")
+                                    RichText::new(i18n::tr("清理全部非优选", "Clean Non-Best"))
                                         .size(12.0)
                                         .color(p.on_accent),
                                 )
                                 .fill(p.amber)
                                 .stroke(Stroke::NONE),
                             )
-                            .hover_tip("将每组中非优选照片安全移入隔离文件夹（不会永久删除）")
+                            .hover_tip(i18n::tr(
+                                "将每组中非优选照片安全移入隔离文件夹（不会永久删除）",
+                                "Move all non-best photos across groups into the quarantine folder (non-destructive)",
+                            ))
                             .clicked()
                     {
                         quarantine_all = true;
@@ -210,7 +218,11 @@ impl ExifStudioApp {
             widgets::card_compact(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                    ui.label(RichText::new("严格度").size(11.0).color(p.coffee));
+                    ui.label(
+                        RichText::new(i18n::tr("严格度", "Sensitivity"))
+                            .size(11.0)
+                            .color(p.coffee),
+                    );
                     for preset in DuplicateSensitivity::ALL {
                         if widgets::segment_chip(ui, preset.label(), sensitivity == preset)
                             .hover_tip(preset.description())
@@ -220,15 +232,23 @@ impl ExifStudioApp {
                         }
                     }
                     ui.add_space(8.0);
-                    ui.label(RichText::new("类型").size(11.0).color(p.coffee));
-                    if widgets::segment_chip(ui, "全部", kind_filter == DuplicateKindFilter::All)
-                        .clicked()
+                    ui.label(
+                        RichText::new(i18n::tr("类型", "Match"))
+                            .size(11.0)
+                            .color(p.coffee),
+                    );
+                    if widgets::segment_chip(
+                        ui,
+                        i18n::tr("全部", "All"),
+                        kind_filter == DuplicateKindFilter::All,
+                    )
+                    .clicked()
                     {
                         kind_filter = DuplicateKindFilter::All;
                     }
                     if widgets::segment_chip(
                         ui,
-                        "完全重复",
+                        i18n::tr("完全重复", "Exact"),
                         kind_filter == DuplicateKindFilter::ExactOnly,
                     )
                     .clicked()
@@ -237,7 +257,7 @@ impl ExifStudioApp {
                     }
                     if widgets::segment_chip(
                         ui,
-                        "近似/连拍",
+                        i18n::tr("近似/连拍", "Similar"),
                         kind_filter == DuplicateKindFilter::PerceptualOnly,
                     )
                     .clicked()
@@ -245,23 +265,35 @@ impl ExifStudioApp {
                         kind_filter = DuplicateKindFilter::PerceptualOnly;
                     }
                     ui.add_space(8.0);
-                    ui.label(RichText::new("排序").size(11.0).color(p.coffee));
+                    ui.label(
+                        RichText::new(i18n::tr("排序", "Sort"))
+                            .size(11.0)
+                            .color(p.coffee),
+                    );
                     ComboBox::from_id_salt(("duplicates-sort", tab.id))
                         .selected_text(sort_choice.label())
-                        .width(146.0)
+                        .width(156.0)
                         .show_ui(ui, |ui| {
                             for option in DuplicateSort::ALL {
                                 ui.selectable_value(&mut sort_choice, option, option.label());
                             }
                         });
                     ui.add_space(6.0);
-                    if widgets::segment_chip(ui, "分页", layout == DuplicatesLayout::Paged)
-                        .clicked()
+                    if widgets::segment_chip(
+                        ui,
+                        i18n::tr("分页", "Paged"),
+                        layout == DuplicatesLayout::Paged,
+                    )
+                    .clicked()
                     {
                         layout = DuplicatesLayout::Paged;
                     }
-                    if widgets::segment_chip(ui, "双列", layout == DuplicatesLayout::Waterfall)
-                        .clicked()
+                    if widgets::segment_chip(
+                        ui,
+                        i18n::tr("双列", "2-Col"),
+                        layout == DuplicatesLayout::Waterfall,
+                    )
+                    .clicked()
                     {
                         layout = DuplicatesLayout::Waterfall;
                     }
@@ -297,9 +329,12 @@ impl ExifStudioApp {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(
-                            RichText::new("文件夹仍在扫描，完成后自动开始多维感知分析")
-                                .size(12.0)
-                                .color(p.muted),
+                            RichText::new(i18n::tr(
+                                "文件夹仍在扫描，完成后自动开始多维感知分析",
+                                "Folder scan in progress — visual analysis will start automatically once done",
+                            ))
+                            .size(12.0)
+                            .color(p.muted),
                         );
                     });
                 });
@@ -308,9 +343,15 @@ impl ExifStudioApp {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(
-                            RichText::new(format!(
-                                "正在计算全分辨率锐度、DCT pHash 与色彩指纹：{done} / {total}"
-                            ))
+                            RichText::new(if i18n::is_en() {
+                                format!(
+                                    "Computing full-res sharpness, DCT pHash & color grid: {done} / {total}"
+                                )
+                            } else {
+                                format!(
+                                    "正在计算全分辨率锐度、DCT pHash 与色彩指纹：{done} / {total}"
+                                )
+                            })
                             .size(12.0)
                             .color(p.text),
                         );
@@ -336,30 +377,42 @@ impl ExifStudioApp {
                 ui.columns(4, |columns| {
                     widgets::metric_tile(
                         &mut columns[0],
-                        "相似组",
+                        i18n::tr("相似组", "Similar Groups"),
                         &report.groups.len().to_string(),
-                        &format!("当前筛选显示 {visible_count} 组"),
+                        &if i18n::is_en() {
+                            format!("Showing {visible_count} groups")
+                        } else {
+                            format!("当前筛选显示 {visible_count} 组")
+                        },
                         p.amber,
                     );
                     widgets::metric_tile(
                         &mut columns[1],
-                        "完全重复组",
+                        i18n::tr("完全重复组", "Exact Matches"),
                         &report.exact_group_count.to_string(),
-                        &format!("冗余副本共 {dup_files} 张"),
+                        &if i18n::is_en() {
+                            format!("{dup_files} redundant copies")
+                        } else {
+                            format!("冗余副本共 {dup_files} 张")
+                        },
                         p.green,
                     );
                     widgets::metric_tile(
                         &mut columns[2],
-                        "预计可省空间",
+                        i18n::tr("预计可省空间", "Reclaimable"),
                         &format_bytes(report.reclaimable_bytes),
-                        "仅保留每组最优照片",
+                        i18n::tr("仅保留每组最优照片", "Keeping the best frame per group"),
                         p.ice,
                     );
                     widgets::metric_tile(
                         &mut columns[3],
-                        "已分析图片",
+                        i18n::tr("已分析图片", "Analyzed"),
                         &report.analyzed.to_string(),
-                        &format!("失败 {} 张 · {}", report.failed, report.sensitivity.label()),
+                        &if i18n::is_en() {
+                            format!("{} failed · {}", report.failed, report.sensitivity.label())
+                        } else {
+                            format!("失败 {} 张 · {}", report.failed, report.sensitivity.label())
+                        },
                         p.teal,
                     );
                 });
@@ -371,9 +424,15 @@ impl ExifStudioApp {
                             ui.add_space(14.0);
                             ui.label(
                                 RichText::new(if report.groups.is_empty() {
-                                    "当前严格度下未发现重复或相似照片"
+                                    i18n::tr(
+                                        "当前严格度下未发现重复或相似照片",
+                                        "No duplicates or similar bursts at this sensitivity",
+                                    )
                                 } else {
-                                    "当前类型筛选下没有匹配的相似组"
+                                    i18n::tr(
+                                        "当前类型筛选下没有匹配的相似组",
+                                        "No groups match the current filter",
+                                    )
                                 })
                                 .size(14.5)
                                 .strong()
@@ -381,9 +440,10 @@ impl ExifStudioApp {
                             );
                             ui.add_space(4.0);
                             ui.label(
-                                RichText::new(
+                                RichText::new(i18n::tr(
                                     "可切换上方「严格度」（如改为「宽松」），无需重新解码即可即时重聚。",
-                                )
+                                    "Switch Sensitivity above (e.g. Loose) to re-cluster instantly without re-decoding.",
+                                ))
                                 .size(11.5)
                                 .color(p.muted),
                             );
@@ -394,16 +454,23 @@ impl ExifStudioApp {
             } else if tab.vision_attempted {
                 widgets::card_compact(ui, |ui| {
                     ui.label(
-                        RichText::new("视觉分析尚未运行，点击右上角「重新分析」开始。")
-                            .size(12.0)
-                            .color(p.muted),
+                        RichText::new(i18n::tr(
+                            "视觉分析尚未运行，点击右上角「重新分析」开始。",
+                            "Visual analysis hasn't run yet — click Re-analyze above to start.",
+                        ))
+                        .size(12.0)
+                        .color(p.muted),
                     );
                 });
             } else {
                 widgets::card_compact(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(RichText::new("正在准备视觉分析…").size(12.0).color(p.muted));
+                        ui.label(
+                            RichText::new(i18n::tr("正在准备视觉分析…", "Preparing visual analysis…"))
+                                .size(12.0)
+                                .color(p.muted),
+                        );
                     });
                 });
             }
@@ -443,25 +510,37 @@ impl ExifStudioApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         if ui
-                            .add_enabled(page > 0, widgets::button_secondary_widget(ui, "上一页"))
+                            .add_enabled(
+                                page > 0,
+                                widgets::button_secondary_widget(ui, i18n::tr("上一页", "Prev")),
+                            )
                             .clicked()
                         {
                             page_target = Some(page.saturating_sub(1));
                         }
                         ui.label(
-                            RichText::new(format!(
-                                "第 {} / {} 页 · 共 {} 组",
-                                page + 1,
-                                total_pages,
-                                visible_count
-                            ))
+                            RichText::new(if i18n::is_en() {
+                                format!(
+                                    "Page {} / {} · {} groups",
+                                    page + 1,
+                                    total_pages,
+                                    visible_count
+                                )
+                            } else {
+                                format!(
+                                    "第 {} / {} 页 · 共 {} 组",
+                                    page + 1,
+                                    total_pages,
+                                    visible_count
+                                )
+                            })
                             .size(11.5)
                             .color(p.muted),
                         );
                         if ui
                             .add_enabled(
                                 page + 1 < total_pages,
-                                widgets::button_secondary_widget(ui, "下一页"),
+                                widgets::button_secondary_widget(ui, i18n::tr("下一页", "Next")),
                             )
                             .clicked()
                         {
@@ -469,7 +548,7 @@ impl ExifStudioApp {
                         }
                         ui.add_space(8.0);
                         ui.label(
-                            RichText::new("PageUp / PageDown 翻页")
+                            RichText::new(i18n::tr("PageUp / PageDown 翻页", "PageUp / PageDown"))
                                 .size(10.5)
                                 .color(p.coffee),
                         );
@@ -528,10 +607,11 @@ impl ExifStudioApp {
                     ui.vertical_centered(|ui| {
                         if ui
                             .add(
-                                Button::new(format!(
-                                    "加载更多（剩余 {} 组）",
-                                    visible_count - waterfall_end
-                                ))
+                                Button::new(if i18n::is_en() {
+                                    format!("Load more ({} remaining)", visible_count - waterfall_end)
+                                } else {
+                                    format!("加载更多（剩余 {} 组）", visible_count - waterfall_end)
+                                })
                                 .fill(p.surface_soft),
                             )
                             .clicked()
@@ -574,7 +654,11 @@ impl ExifStudioApp {
                 tab.duplicate_compare = None;
                 tab.touch_duplicates();
                 tab.duplicates_notice = Some((
-                    format!("已切换「{}」· {count} 个相似组", sensitivity.label()),
+                    if i18n::is_en() {
+                        format!("{} · {count} groups", sensitivity.label())
+                    } else {
+                        format!("已切换「{}」· {count} 个相似组", sensitivity.label())
+                    },
                     Instant::now(),
                 ));
             }
@@ -598,8 +682,14 @@ impl ExifStudioApp {
             self.settings_draft.duplicates_sort = sort_choice;
             self.settings.save();
             tab.touch_duplicates();
-            tab.duplicates_notice =
-                Some((format!("已按{}排序", sort_choice.label()), Instant::now()));
+            tab.duplicates_notice = Some((
+                if i18n::is_en() {
+                    format!("Sorted by {}", sort_choice.label())
+                } else {
+                    format!("已按{}排序", sort_choice.label())
+                },
+                Instant::now(),
+            ));
         }
         if let Some(target) = page_target {
             go_duplicates_page(tab, target, total_pages);
@@ -618,7 +708,14 @@ impl ExifStudioApp {
             if let Some(range) = tab.duplicate_time_range {
                 tab.duplicates_time_cursor = time_fraction(seconds, range);
             }
-            tab.duplicates_notice = Some((format!("已跳转到 {date}"), Instant::now()));
+            tab.duplicates_notice = Some((
+                if i18n::is_en() {
+                    format!("Jumped to {date}")
+                } else {
+                    format!("已跳转到 {date}")
+                },
+                Instant::now(),
+            ));
         }
         if autoload {
             tab.duplicates_loaded = (tab.duplicates_loaded + DUPLICATES_WATERFALL_CHUNK)
@@ -653,7 +750,8 @@ impl ExifStudioApp {
                     tab_id: tab.id,
                     paths,
                     total_bytes,
-                    title: "清理全部非优选照片".to_string(),
+                    title: i18n::tr("清理全部非优选照片", "Quarantine All Non-Best Photos")
+                        .to_string(),
                 });
             }
         }
@@ -763,8 +861,11 @@ impl ExifStudioApp {
         let top_bar_rect = widgets::card_compact(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                if widgets::btn_secondary(ui, "← 返回列表")
-                    .hover_tip("返回查重列表 (Esc / Alt+← / 鼠标侧键)")
+                if widgets::btn_secondary(ui, i18n::tr("← 返回列表", "← Back to List"))
+                    .hover_tip(i18n::tr(
+                        "返回查重列表 (Esc / Alt+← / 鼠标侧键)",
+                        "Return to duplicate list (Esc / Alt+← / Mouse Back)",
+                    ))
                     .clicked()
                 {
                     go_back = true;
@@ -775,27 +876,46 @@ impl ExifStudioApp {
                     DuplicateKind::SimilarBurst => p.amber,
                 };
                 widgets::pill(ui, group.kind.label(), kind_color);
-                widgets::pill(ui, &format!("相似度 {}%", cand_item.similarity), p.ice);
+                widgets::pill(
+                    ui,
+                    &if i18n::is_en() {
+                        format!("Similarity {}%", cand_item.similarity)
+                    } else {
+                        format!("相似度 {}%", cand_item.similarity)
+                    },
+                    p.ice,
+                );
                 if let Some(pos) = order_pos {
                     ui.label(
-                        RichText::new(format!("第 {} / {} 组", pos + 1, group_total))
-                            .size(11.5)
-                            .color(p.muted),
+                        RichText::new(if i18n::is_en() {
+                            format!("Group {} / {}", pos + 1, group_total)
+                        } else {
+                            format!("第 {} / {} 组", pos + 1, group_total)
+                        })
+                        .size(11.5)
+                        .color(p.muted),
                     );
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if widgets::btn_amber(ui, "仅留左侧·清理其余")
-                        .hover_tip("将本组除左侧基准图外的所有照片移入隔离区")
+                    if widgets::btn_amber(ui, i18n::tr("仅留左侧·清理其余", "Keep Left Only"))
+                        .hover_tip(i18n::tr(
+                            "将本组除左侧基准图外的所有照片移入隔离区",
+                            "Move every other photo in this group to Quarantine",
+                        ))
                         .clicked()
                     {
                         quarantine_others = true;
                     }
-                    if widgets::btn_tinted(ui, "右侧移入回收站", p.red).clicked() {
+                    if widgets::btn_tinted(ui, i18n::tr("右侧移入回收站", "Trash Right"), p.red)
+                        .clicked()
+                    {
                         trash_cand = true;
                     }
-                    if widgets::btn_secondary(ui, "右侧移入隔离区").clicked() {
+                    if widgets::btn_secondary(ui, i18n::tr("右侧移入隔离区", "Quarantine Right"))
+                        .clicked()
+                    {
                         quarantine_cand = true;
                     }
                     // 同步缩放预设（28px 等高）
@@ -844,9 +964,9 @@ impl ExifStudioApp {
                 &mut columns[0],
                 ComparePaneSpec {
                     heading: if cmp.base_index == 0 {
-                        "★ 保留基准（算法优选）"
+                        i18n::tr("★ 保留基准（算法优选）", "★ Base (Auto Best)")
                     } else {
-                        "★ 保留基准（已手动指定）"
+                        i18n::tr("★ 保留基准（已手动指定）", "★ Base (Pinned)")
                     },
                     accent: p.amber,
                     item: base_item,
@@ -872,9 +992,9 @@ impl ExifStudioApp {
                 &mut columns[1],
                 ComparePaneSpec {
                     heading: if cand_item.exact_match {
-                        "对比候选（字节完全一致）"
+                        i18n::tr("对比候选（字节完全一致）", "Candidate (Byte-Identical)")
                     } else {
-                        "对比候选图"
+                        i18n::tr("对比候选图", "Candidate")
                     },
                     accent: p.ice,
                     item: cand_item,
@@ -906,21 +1026,31 @@ impl ExifStudioApp {
         let filmstrip_rect = widgets::card_compact(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new(format!("本组全部 {item_count} 张照片"))
-                        .size(11.5)
-                        .strong()
-                        .color(p.text),
+                    RichText::new(if i18n::is_en() {
+                        format!("All {item_count} photos in group")
+                    } else {
+                        format!("本组全部 {item_count} 张照片")
+                    })
+                    .size(11.5)
+                    .strong()
+                    .color(p.text),
                 );
+                let reason_text = i18n::translate_preferred_reason(&group.preferred_reason);
                 ui.label(
-                    RichText::new(format!("优选依据：{}", group.preferred_reason))
-                        .size(10.5)
-                        .color(p.coffee),
+                    RichText::new(format!(
+                        "{}{}",
+                        i18n::tr("优选依据：", "Pick reason: "),
+                        reason_text
+                    ))
+                    .size(10.5)
+                    .color(p.coffee),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(
-                        RichText::new(
+                        RichText::new(i18n::tr(
                             "滚轮同步缩放 · 拖拽同步平移 · 点击留白/鼠标侧键/Alt+←/Esc 返回",
-                        )
+                            "Wheel sync zoom · Drag sync pan · Click margin / Back / Alt+← / Esc to return",
+                        ))
                         .size(10.5)
                         .color(p.coffee),
                     );
@@ -1026,14 +1156,15 @@ impl ExifStudioApp {
                 tab_id: tab.id,
                 paths: vec![cand_item.path.clone()],
                 total_bytes: cand_item.file_size,
-                title: "移出右侧对比照片到隔离区".to_string(),
+                title: i18n::tr("移出右侧对比照片到隔离区", "Quarantine Right Candidate")
+                    .to_string(),
             });
         } else if trash_cand {
             self.pending_delete = Some(DeleteRequest {
                 tab_id: tab.id,
                 paths: vec![cand_item.path.clone()],
                 total_bytes: cand_item.file_size,
-                title: "删除右侧对比照片".to_string(),
+                title: i18n::tr("删除右侧对比照片", "Delete Right Candidate").to_string(),
                 confirm_permanent: false,
             });
         } else if quarantine_others {
@@ -1056,7 +1187,11 @@ impl ExifStudioApp {
                     tab_id: tab.id,
                     paths,
                     total_bytes: bytes,
-                    title: "仅保留左侧基准图，移出本组其余照片".to_string(),
+                    title: i18n::tr(
+                        "仅保留左侧基准图，移出本组其余照片",
+                        "Keep Left Base & Quarantine Others",
+                    )
+                    .to_string(),
                 });
             }
         }
@@ -1129,10 +1264,12 @@ fn hd_compare_pane(
             widgets::pill(ui, spec.heading, spec.accent);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if widgets::btn_ghost(ui, "浏览定位").clicked() {
+                if widgets::btn_ghost(ui, i18n::tr("浏览定位", "Reveal in Grid")).clicked() {
                     *jump_to = Some(spec.item.path.clone());
                 }
-                if spec.allow_set_base && widgets::btn_tinted(ui, "设为保留基准", p.amber).clicked()
+                if spec.allow_set_base
+                    && widgets::btn_tinted(ui, i18n::tr("设为保留基准", "Set as Base"), p.amber)
+                        .clicked()
                 {
                     *swap_base = true;
                 }
@@ -1217,7 +1354,7 @@ fn hd_compare_pane(
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
-                "正在解码高清预览…",
+                i18n::tr("正在解码高清预览…", "Decoding HD preview…"),
                 FontId::proportional(12.0),
                 Color32::from_rgb(165, 176, 196),
             );
@@ -1227,7 +1364,7 @@ fn hd_compare_pane(
         let badge_text = if is_hd_ready {
             format!("HD {}px", COMPARE_MAX)
         } else {
-            "高清解码中…".to_string()
+            i18n::tr("高清解码中…", "Decoding HD…").to_string()
         };
         let badge_w = if is_hd_ready { 74.0 } else { 82.0 };
         let badge = Rect::from_min_size(
@@ -1276,12 +1413,20 @@ fn hd_compare_pane(
             );
             widgets::pill(
                 ui,
-                &format!("锐度 {}%", spec.item.sharpness_percent()),
+                &if i18n::is_en() {
+                    format!("Sharp {}%", spec.item.sharpness_percent())
+                } else {
+                    format!("锐度 {}%", spec.item.sharpness_percent())
+                },
                 if sharp_win { p.green } else { p.muted },
             );
             widgets::pill(
                 ui,
-                &format!("综合 {:.0} 分", spec.item.preference_score * 100.0),
+                &if i18n::is_en() {
+                    format!("Score {:.0}", spec.item.preference_score * 100.0)
+                } else {
+                    format!("综合 {:.0} 分", spec.item.preference_score * 100.0)
+                },
                 if score_win { spec.accent } else { p.muted },
             );
             if let Some(nav) = spec.footer_nav {
@@ -1292,9 +1437,12 @@ fn hd_compare_pane(
                             if ui
                                 .add_enabled(
                                     pos + 1 < total,
-                                    widgets::button_secondary_widget(ui, "下一组"),
+                                    widgets::button_secondary_widget(
+                                        ui,
+                                        i18n::tr("下一组", "Next Group"),
+                                    ),
                                 )
-                                .hover_tip("切换至下一组 (])")
+                                .hover_tip(i18n::tr("切换至下一组 (])", "Next group (])"))
                                 .clicked()
                             {
                                 *step_group = 1;
@@ -1302,29 +1450,42 @@ fn hd_compare_pane(
                             if ui
                                 .add_enabled(
                                     pos > 0,
-                                    widgets::button_secondary_widget(ui, "上一组"),
+                                    widgets::button_secondary_widget(
+                                        ui,
+                                        i18n::tr("上一组", "Prev Group"),
+                                    ),
                                 )
-                                .hover_tip("切换至上一组 ([)")
+                                .hover_tip(i18n::tr("切换至上一组 ([)", "Previous group ([)"))
                                 .clicked()
                             {
                                 *step_group = -1;
                             }
                         }
                         PaneFooterNav::Candidate { index, total } => {
-                            if widgets::btn_secondary(ui, "下一张 →")
-                                .hover_tip("切换组内下一张候选照片 (→)")
+                            if widgets::btn_secondary(ui, i18n::tr("下一张 →", "Next →"))
+                                .hover_tip(i18n::tr(
+                                    "切换组内下一张候选照片 (→)",
+                                    "Next candidate (→)",
+                                ))
                                 .clicked()
                             {
                                 *step_cand = 1;
                             }
                             ui.label(
-                                RichText::new(format!("对比 {}/{}", index + 1, total))
-                                    .size(11.5)
-                                    .monospace()
-                                    .color(p.text),
+                                RichText::new(if i18n::is_en() {
+                                    format!("{}/{}", index + 1, total)
+                                } else {
+                                    format!("对比 {}/{}", index + 1, total)
+                                })
+                                .size(11.5)
+                                .monospace()
+                                .color(p.text),
                             );
-                            if widgets::btn_secondary(ui, "← 上一张")
-                                .hover_tip("切换组内上一张候选照片 (←)")
+                            if widgets::btn_secondary(ui, i18n::tr("← 上一张", "← Prev"))
+                                .hover_tip(i18n::tr(
+                                    "切换组内上一张候选照片 (←)",
+                                    "Previous candidate (←)",
+                                ))
                                 .clicked()
                             {
                                 *step_cand = -1;
@@ -1385,9 +1546,9 @@ fn filmstrip_thumb(
         );
     }
     let tag = if is_base {
-        "基准".to_string()
+        i18n::tr("基准", "Base").to_string()
     } else if is_cand {
-        "对比中".to_string()
+        i18n::tr("对比中", "Active").to_string()
     } else {
         format!("#{}", index + 1)
     };
@@ -1426,13 +1587,23 @@ fn filmstrip_thumb(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    response.hover_tip(format!(
-        "{name}\n{}×{} · {} · 锐度 {}%",
-        item.width,
-        item.height,
-        format_bytes(item.file_size),
-        item.sharpness_percent()
-    ))
+    response.hover_tip(if i18n::is_en() {
+        format!(
+            "{name}\n{}×{} · {} · Sharp {}%",
+            item.width,
+            item.height,
+            format_bytes(item.file_size),
+            item.sharpness_percent()
+        )
+    } else {
+        format!(
+            "{name}\n{}×{} · {} · 锐度 {}%",
+            item.width,
+            item.height,
+            format_bytes(item.file_size),
+            item.sharpness_percent()
+        )
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1459,30 +1630,53 @@ fn duplicate_group_card(
             DuplicateKind::NearDuplicate => p.teal,
             DuplicateKind::SimilarBurst => p.amber,
         };
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
             ui.label(
-                RichText::new(format!("组 #{}", display_index + 1))
-                    .size(14.0)
-                    .strong()
-                    .color(p.text),
+                RichText::new(if i18n::is_en() {
+                    format!("Group #{}", display_index + 1)
+                } else {
+                    format!("组 #{}", display_index + 1)
+                })
+                .size(14.0)
+                .strong()
+                .color(p.text),
             );
             widgets::pill(ui, group.kind.label(), kind_color);
-            widgets::pill(ui, &format!("{} 张", group.items.len()), p.coffee);
-            widgets::pill(ui, &format!("相似度 {}%", group.similarity), p.ice);
             widgets::pill(
                 ui,
-                &format!("可省 {}", format_bytes(group.reclaimable_bytes)),
-                p.amber,
+                &if i18n::is_en() {
+                    format!("{} photos", group.items.len())
+                } else {
+                    format!("{} 张", group.items.len())
+                },
+                p.coffee,
             );
-            ui.label(
-                RichText::new(&group.preferred_reason)
-                    .size(10.5)
-                    .color(p.coffee),
+            widgets::pill(
+                ui,
+                &if i18n::is_en() {
+                    format!("{}% match", group.similarity)
+                } else {
+                    format!("相似度 {}%", group.similarity)
+                },
+                p.ice,
+            );
+            widgets::pill(
+                ui,
+                &format!(
+                    "{} {}",
+                    i18n::tr("可省", "Save"),
+                    format_bytes(group.reclaimable_bytes)
+                ),
+                p.amber,
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if widgets::btn_tinted(ui, "仅留优选", p.amber)
-                    .hover_tip("将该组非优选图片安全移入隔离文件夹")
+                if widgets::btn_tinted(ui, i18n::tr("仅留优选", "Keep Best"), p.amber)
+                    .hover_tip(i18n::tr(
+                        "将该组非优选图片安全移入隔离文件夹",
+                        "Move non-best photos in this group to Quarantine",
+                    ))
                     .clicked()
                 {
                     let non_pref: Vec<PathBuf> =
@@ -1490,17 +1684,33 @@ fn duplicate_group_card(
                     actions.quarantine_group = Some((
                         non_pref,
                         group.reclaimable_bytes,
-                        format!("清理相似组 #{} 的非优选照片", display_index + 1),
+                        if i18n::is_en() {
+                            format!("Quarantine non-best photos in Group #{}", display_index + 1)
+                        } else {
+                            format!("清理相似组 #{} 的非优选照片", display_index + 1)
+                        },
                     ));
                 }
-                if widgets::btn_primary(ui, "高清对比")
-                    .hover_tip("切入全幅 1600px 高清对比工作台，可自由切换组内任意照片")
+                if widgets::btn_primary(ui, i18n::tr("高清对比", "HD Compare"))
+                    .hover_tip(i18n::tr(
+                        "切入全幅 1600px 高清对比工作台，可自由切换组内任意照片",
+                        "Open full-pane 1600 px synchronized side-by-side compare",
+                    ))
                     .clicked()
                 {
                     actions.enter_compare = Some((group_idx, focused_cand));
                 }
             });
         });
+        let reason = i18n::translate_preferred_reason(&group.preferred_reason);
+        if !reason.is_empty() {
+            ui.add_space(3.0);
+            ui.label(
+                RichText::new(format!("{}{reason}", i18n::tr("优选依据：", "Best pick: ")))
+                    .size(10.5)
+                    .color(p.coffee),
+            );
+        }
 
         ui.add_space(8.0);
 
@@ -1564,10 +1774,17 @@ fn duplicate_group_card(
         if group.items.len() > GROUP_PREVIEW_LIMIT {
             ui.add_space(5.0);
             ui.label(
-                RichText::new(format!(
-                    "另有 {} 张未展开，点击「高清对比」可在底部胶片带浏览全部照片",
-                    group.items.len() - GROUP_PREVIEW_LIMIT
-                ))
+                RichText::new(if i18n::is_en() {
+                    format!(
+                        "{} more hidden — click HD Compare to browse all frames in the filmstrip",
+                        group.items.len() - GROUP_PREVIEW_LIMIT
+                    )
+                } else {
+                    format!(
+                        "另有 {} 张未展开，点击「高清对比」可在底部胶片带浏览全部照片",
+                        group.items.len() - GROUP_PREVIEW_LIMIT
+                    )
+                })
                 .size(10.5)
                 .color(p.coffee),
             );
@@ -1633,9 +1850,9 @@ fn duplicate_item_tile(
         }
 
         let badge_text = if is_best {
-            "★ 优选".to_string()
+            i18n::tr("★ 优选", "★ Best").to_string()
         } else if item.exact_match {
-            "100% 一致".to_string()
+            i18n::tr("100% 一致", "100% Exact").to_string()
         } else {
             format!("{}%", item.similarity)
         };
@@ -1649,7 +1866,7 @@ fn duplicate_item_tile(
         let badge_w = if is_best {
             48.0
         } else if item.exact_match {
-            58.0
+            if i18n::is_en() { 64.0 } else { 58.0 }
         } else {
             36.0
         };
@@ -1714,13 +1931,23 @@ fn duplicate_item_tile(
             egui::pos2(rect.left() + 6.0, image_rect.bottom() + 20.0),
             egui::pos2(rect.right() - 6.0, rect.bottom() - 2.0),
         );
-        let metrics = format!(
-            "{}×{} · {} · 锐{}%",
-            item.width,
-            item.height,
-            format_bytes(item.file_size),
-            item.sharpness_percent()
-        );
+        let metrics = if i18n::is_en() {
+            format!(
+                "{}×{} · {} · S{}%",
+                item.width,
+                item.height,
+                format_bytes(item.file_size),
+                item.sharpness_percent()
+            )
+        } else {
+            format!(
+                "{}×{} · {} · 锐{}%",
+                item.width,
+                item.height,
+                format_bytes(item.file_size),
+                item.sharpness_percent()
+            )
+        };
         ui.painter().with_clip_rect(metrics_clip).text(
             egui::pos2(metrics_clip.left(), metrics_clip.center().y),
             Align2::LEFT_CENTER,
@@ -1740,14 +1967,26 @@ fn duplicate_item_tile(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let response = response.hover_tip(format!(
-        "{}\n{}×{} · {} · 锐度 {}% · 综合 {:.0} 分\n单击预选 · 双击进入高清对比台",
-        entry.name,
-        item.width,
-        item.height,
-        format_bytes(item.file_size),
-        item.sharpness_percent(),
-        item.preference_score * 100.0
-    ));
+    let response = response.hover_tip(if i18n::is_en() {
+        format!(
+            "{}\n{}×{} · {} · Sharp {}% · Score {:.0}\nClick to focus · Double-click for HD Compare",
+            entry.name,
+            item.width,
+            item.height,
+            format_bytes(item.file_size),
+            item.sharpness_percent(),
+            item.preference_score * 100.0
+        )
+    } else {
+        format!(
+            "{}\n{}×{} · {} · 锐度 {}% · 综合 {:.0} 分\n单击预选 · 双击进入高清对比台",
+            entry.name,
+            item.width,
+            item.height,
+            format_bytes(item.file_size),
+            item.sharpness_percent(),
+            item.preference_score * 100.0
+        )
+    });
     (response, star_clicked)
 }

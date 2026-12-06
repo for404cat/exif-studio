@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use eframe::egui::{Align, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
 
+use crate::i18n;
 use crate::model::{MediaEntry, format_bytes, format_duration, trim_float};
 use crate::stats::{self, Stats};
 use crate::widgets;
@@ -32,7 +33,10 @@ impl ExifStudioApp {
             let ext = if export_csv { "csv" } else { "json" };
             let name = format!("folder-manifest.{ext}");
             if let Some(output) = rfd::FileDialog::new()
-                .set_title("导出当前文件夹元数据清单")
+                .set_title(i18n::tr(
+                    "导出当前文件夹元数据清单",
+                    "Export Folder Metadata Manifest",
+                ))
                 .set_file_name(&name)
                 .save_file()
             {
@@ -45,7 +49,11 @@ impl ExifStudioApp {
                 match res {
                     Ok(count) => self.set_toast(
                         ToastKind::Success,
-                        format!("已导出 {count} 条记录到 {}", output.display()),
+                        if i18n::is_en() {
+                            format!("Exported {count} records to {}", output.display())
+                        } else {
+                            format!("已导出 {count} 条记录到 {}", output.display())
+                        },
                     ),
                     Err(err) => self.set_toast(ToastKind::Error, err),
                 }
@@ -71,33 +79,57 @@ fn show_stats_view(
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("影像统计").size(22.0).strong().color(p.text));
+                        ui.label(
+                            RichText::new(i18n::tr("影像统计", "Media Analytics"))
+                                .size(22.0)
+                                .strong()
+                                .color(p.text),
+                        );
                         ui.add_space(6.0);
                         widgets::pill(
                             ui,
-                            &format!("{} 个媒体文件", stats.images + stats.videos),
+                            &if i18n::is_en() {
+                                format!("{} media files", stats.images + stats.videos)
+                            } else {
+                                format!("{} 个媒体文件", stats.images + stats.videos)
+                            },
                             p.ice,
                         );
                         if stats.errors > 0 {
-                            widgets::pill(ui, &format!("{} 解析异常", stats.errors), p.red);
+                            widgets::pill(
+                                ui,
+                                &if i18n::is_en() {
+                                    format!("{} read errors", stats.errors)
+                                } else {
+                                    format!("{} 解析异常", stats.errors)
+                                },
+                                p.red,
+                            );
                         }
                         if scanning {
                             ui.spinner();
                         }
                     });
                     ui.label(
-                        RichText::new("基于本地 EXIF 与视频容器元数据实时聚合，不写入数据库")
-                            .size(11.0)
-                            .color(p.coffee),
+                        RichText::new(i18n::tr(
+                            "基于本地 EXIF 与视频容器元数据实时聚合，不写入数据库",
+                            "Live aggregation from local EXIF and video containers — no database created",
+                        ))
+                        .size(11.0)
+                        .color(p.coffee),
                     );
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     if stats.images + stats.videos > 0 {
-                        if widgets::btn_secondary(ui, "导出 JSON").clicked() {
+                        if widgets::btn_secondary(ui, i18n::tr("导出 JSON", "Export JSON"))
+                            .clicked()
+                        {
                             *export_json = true;
                         }
-                        if widgets::btn_tinted(ui, "导出 CSV", p.teal).clicked() {
+                        if widgets::btn_tinted(ui, i18n::tr("导出 CSV", "Export CSV"), p.teal)
+                            .clicked()
+                        {
                             *export_csv = true;
                         }
                     }
@@ -112,9 +144,12 @@ fn show_stats_view(
                     widgets::empty_hint(
                         ui,
                         if scanning {
-                            "正在等待可统计的媒体文件…"
+                            i18n::tr("正在等待可统计的媒体文件…", "Waiting for media files…")
                         } else {
-                            "当前文件夹还没有可统计的媒体文件"
+                            i18n::tr(
+                                "当前文件夹还没有可统计的媒体文件",
+                                "No media files found in this folder",
+                            )
                         },
                     );
                 });
@@ -122,14 +157,30 @@ fn show_stats_view(
             }
 
             let span_sub = match (stats.years.keys().next(), stats.years.keys().next_back()) {
-                (Some(first), Some(last)) if first == last => format!("{first} 年拍摄"),
-                (Some(first), Some(last)) => format!("跨度 {first} – {last}"),
-                _ => "无 EXIF 拍摄年份".to_string(),
+                (Some(first), Some(last)) if first == last => {
+                    if i18n::is_en() {
+                        format!("Shot in {first}")
+                    } else {
+                        format!("{first} 年拍摄")
+                    }
+                }
+                (Some(first), Some(last)) => {
+                    if i18n::is_en() {
+                        format!("Span {first} – {last}")
+                    } else {
+                        format!("跨度 {first} – {last}")
+                    }
+                }
+                _ => i18n::tr("无 EXIF 拍摄年份", "No capture date").to_string(),
             };
             let video_sub = if stats.video_seconds > 0.0 {
-                format!("总时长 {}", format_duration(stats.video_seconds))
+                format!(
+                    "{} {}",
+                    i18n::tr("总时长", "Total duration"),
+                    format_duration(stats.video_seconds)
+                )
             } else {
-                "无视频时长数据".to_string()
+                i18n::tr("无视频时长数据", "No duration data").to_string()
             };
             let total_bytes = stats.image_bytes + stats.video_bytes;
             let avg_size = format_bytes(total_bytes / total_files.max(1) as u64);
@@ -139,30 +190,38 @@ fn show_stats_view(
             ui.columns(4, |columns| {
                 widgets::metric_tile(
                     &mut columns[0],
-                    "照片数量",
+                    i18n::tr("照片数量", "Photos"),
                     &stats.images.to_string(),
                     &span_sub,
                     p.ice,
                 );
                 widgets::metric_tile(
                     &mut columns[1],
-                    "视频数量",
+                    i18n::tr("视频数量", "Videos"),
                     &stats.videos.to_string(),
                     &video_sub,
                     p.amber,
                 );
                 widgets::metric_tile(
                     &mut columns[2],
-                    "媒体总占用",
+                    i18n::tr("媒体总占用", "Total Size"),
                     &format_bytes(total_bytes),
-                    &format!("单文件均重 {avg_size}"),
+                    &if i18n::is_en() {
+                        format!("Avg {avg_size} / file")
+                    } else {
+                        format!("单文件均重 {avg_size}")
+                    },
                     p.teal,
                 );
                 widgets::metric_tile(
                     &mut columns[3],
-                    "包含 GPS 定位",
+                    i18n::tr("包含 GPS 定位", "Geotagged"),
                     &stats.gps_count.to_string(),
-                    &format!("占总文件 {gps_pct}%"),
+                    &if i18n::is_en() {
+                        format!("{gps_pct}% of all files")
+                    } else {
+                        format!("占总文件 {gps_pct}%")
+                    },
                     p.green,
                 );
             });
@@ -173,16 +232,16 @@ fn show_stats_view(
             ui.columns(2, |columns| {
                 stats_card(
                     &mut columns[0],
-                    "拍摄年份分布",
-                    "按 EXIF 拍摄时间",
+                    i18n::tr("拍摄年份分布", "Shots by Year"),
+                    i18n::tr("按 EXIF 拍摄时间", "By EXIF Date Taken"),
                     |ui| {
                         widgets::years_chart(ui, &stats.years, p.amber);
                     },
                 );
                 stats_card(
                     &mut columns[1],
-                    "月度拍摄节奏",
-                    "全年 1–12 月聚合",
+                    i18n::tr("月度拍摄节奏", "Monthly Cadence"),
+                    i18n::tr("全年 1–12 月聚合", "Aggregated Jan–Dec"),
                     |ui| {
                         widgets::months_chart(ui, &stats.months, p.ice);
                     },
@@ -194,28 +253,33 @@ fn show_stats_view(
             // 器材与格式构成（左右双列，留白均衡）
             ui.columns(2, |columns| {
                 let left = &mut columns[0];
-                stats_card(left, "文件格式构成", "", |ui| {
+                stats_card(left, i18n::tr("文件格式构成", "File Formats"), "", |ui| {
                     widgets::bar_rows(ui, &stats::sorted_counts(&stats.formats, 8), p.ice);
                 });
                 left.add_space(12.0);
-                stats_card(left, "相机品牌 Top", "", |ui| {
+                stats_card(left, i18n::tr("相机品牌 Top", "Top Camera Makes"), "", |ui| {
                     widgets::bar_rows(ui, &stats::sorted_counts(&stats.makes, 8), p.teal);
                 });
                 left.add_space(12.0);
-                stats_card(left, "常用分辨率 Top", "", |ui| {
-                    widgets::bar_rows(
-                        ui,
-                        &stats::sorted_counts(&stats.image_resolutions, 6),
-                        p.coffee,
-                    );
-                });
+                stats_card(
+                    left,
+                    i18n::tr("常用分辨率 Top", "Top Resolutions"),
+                    "",
+                    |ui| {
+                        widgets::bar_rows(
+                            ui,
+                            &stats::sorted_counts(&stats.image_resolutions, 6),
+                            p.coffee,
+                        );
+                    },
+                );
 
                 let right = &mut columns[1];
-                stats_card(right, "相机型号 Top", "", |ui| {
+                stats_card(right, i18n::tr("相机型号 Top", "Top Camera Models"), "", |ui| {
                     widgets::bar_rows(ui, &stats::sorted_counts(&stats.models, 8), p.amber);
                 });
                 right.add_space(12.0);
-                stats_card(right, "镜头 Top", "", |ui| {
+                stats_card(right, i18n::tr("镜头 Top", "Top Lenses"), "", |ui| {
                     widgets::bar_rows(ui, &stats::sorted_counts(&stats.lenses, 8), p.green);
                 });
             });
@@ -223,17 +287,26 @@ fn show_stats_view(
             ui.add_space(14.0);
 
             // 曝光三角分布
-            stats_card(ui, "曝光参数分布", "ISO · 光圈 · 焦段", |ui| {
-                exposure_section(ui, stats);
-            });
+            stats_card(
+                ui,
+                i18n::tr("曝光参数分布", "Exposure Distribution"),
+                i18n::tr("ISO · 光圈 · 焦段", "ISO · Aperture · Focal Length"),
+                |ui| {
+                    exposure_section(ui, stats);
+                },
+            );
 
             ui.add_space(14.0);
 
             // 地理分布
             stats_card(
                 ui,
-                "地理位置分布",
-                &format!("{} 个文件带坐标", stats.gps_count),
+                i18n::tr("地理位置分布", "GPS Locations"),
+                &if i18n::is_en() {
+                    format!("{} geotagged files", stats.gps_count)
+                } else {
+                    format!("{} 个文件带坐标", stats.gps_count)
+                },
                 |ui| {
                     if stats.gps_points.is_empty() {
                         widgets::gps_scatter(ui, &stats.gps_points);
@@ -241,7 +314,10 @@ fn show_stats_view(
                         ui.columns(2, |columns| {
                             widgets::gps_scatter(&mut columns[0], &stats.gps_points);
                             if stats.gps_clusters.is_empty() {
-                                widgets::empty_hint(&mut columns[1], "暂无位置聚类");
+                                widgets::empty_hint(
+                                    &mut columns[1],
+                                    i18n::tr("暂无位置聚类", "No location clusters"),
+                                );
                             } else {
                                 widgets::bar_rows(&mut columns[1], &stats.gps_clusters, p.teal);
                             }
@@ -252,7 +328,7 @@ fn show_stats_view(
 
             if stats.videos > 0 {
                 ui.add_space(14.0);
-                stats_card(ui, "视频专项概览", "", |ui| {
+                stats_card(ui, i18n::tr("视频专项概览", "Video Overview"), "", |ui| {
                     video_stats_section(ui, stats);
                 });
             }
@@ -290,7 +366,7 @@ fn exposure_section(ui: &mut Ui, stats: &Stats) {
             })
             .show(&mut columns[0], |ui| {
                 ui.label(
-                    RichText::new("ISO 感光度")
+                    RichText::new(i18n::tr("ISO 感光度", "ISO"))
                         .size(11.5)
                         .strong()
                         .color(p.coffee),
@@ -310,7 +386,12 @@ fn exposure_section(ui: &mut Ui, stats: &Stats) {
                     ],
                     Stroke::new(1.0, p.border),
                 );
-                ui.label(RichText::new("光圈").size(11.5).strong().color(p.coffee));
+                ui.label(
+                    RichText::new(i18n::tr("光圈", "Aperture"))
+                        .size(11.5)
+                        .strong()
+                        .color(p.coffee),
+                );
                 ui.add_space(6.0);
                 widgets::bar_rows(ui, &aperture_data, p.amber);
             });
@@ -330,7 +411,12 @@ fn exposure_section(ui: &mut Ui, stats: &Stats) {
                     ],
                     Stroke::new(1.0, p.border),
                 );
-                ui.label(RichText::new("焦段").size(11.5).strong().color(p.coffee));
+                ui.label(
+                    RichText::new(i18n::tr("焦段", "Focal Length"))
+                        .size(11.5)
+                        .strong()
+                        .color(p.coffee),
+                );
                 ui.add_space(6.0);
                 widgets::bar_rows(ui, &stats.focal_bins, p.ice);
             });
@@ -342,14 +428,30 @@ fn video_stats_section(ui: &mut Ui, stats: &Stats) {
     ui.horizontal(|ui| {
         widgets::pill(
             ui,
-            &format!("总时长 {}", format_duration(stats.video_seconds)),
+            &format!(
+                "{} {}",
+                i18n::tr("总时长", "Total duration"),
+                format_duration(stats.video_seconds)
+            ),
             p.teal,
         );
-        widgets::pill(ui, &format!("共 {} 条视频", stats.videos), p.amber);
+        widgets::pill(
+            ui,
+            &if i18n::is_en() {
+                format!("{} videos", stats.videos)
+            } else {
+                format!("共 {} 条视频", stats.videos)
+            },
+            p.amber,
+        );
     });
     ui.add_space(10.0);
     ui.columns(2, |columns| {
-        columns[0].label(RichText::new("视频编码").size(11.5).color(p.coffee));
+        columns[0].label(
+            RichText::new(i18n::tr("视频编码", "Video Codecs"))
+                .size(11.5)
+                .color(p.coffee),
+        );
         columns[0].add_space(4.0);
         widgets::bar_rows(
             &mut columns[0],
@@ -357,7 +459,11 @@ fn video_stats_section(ui: &mut Ui, stats: &Stats) {
             p.ice,
         );
         columns[0].add_space(10.0);
-        columns[0].label(RichText::new("拍摄设备").size(11.5).color(p.coffee));
+        columns[0].label(
+            RichText::new(i18n::tr("拍摄设备", "Devices"))
+                .size(11.5)
+                .color(p.coffee),
+        );
         columns[0].add_space(4.0);
         widgets::bar_rows(
             &mut columns[0],
@@ -365,7 +471,11 @@ fn video_stats_section(ui: &mut Ui, stats: &Stats) {
             p.green,
         );
 
-        columns[1].label(RichText::new("视频分辨率").size(11.5).color(p.coffee));
+        columns[1].label(
+            RichText::new(i18n::tr("视频分辨率", "Video Resolutions"))
+                .size(11.5)
+                .color(p.coffee),
+        );
         columns[1].add_space(4.0);
         widgets::bar_rows(
             &mut columns[1],

@@ -7,6 +7,7 @@ use eframe::egui::{
     ProgressBar, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2,
 };
 
+use crate::i18n;
 use crate::model::{MediaEntry, MediaKind};
 use crate::settings::PhotoSort;
 use crate::thumbs::ImageJob;
@@ -117,8 +118,8 @@ impl ExifStudioApp {
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        if widgets::btn_ghost(ui, "刷新")
-                            .hover_tip("重新扫描文件夹 (F5)")
+                        if widgets::btn_ghost(ui, i18n::tr("刷新", "Refresh"))
+                            .hover_tip(i18n::tr("重新扫描文件夹 (F5)", "Rescan folder (F5)"))
                             .clicked()
                         {
                             rescan = true;
@@ -128,16 +129,26 @@ impl ExifStudioApp {
                             &format!("★ {favorite_count}"),
                             tab.favorites_only,
                         )
-                        .hover_tip("仅显示手动星标或查重优选照片")
+                        .hover_tip(i18n::tr(
+                            "仅显示手动星标或查重优选照片",
+                            "Show starred or auto-picked best photos only",
+                        ))
                         .clicked()
                         {
                             tab.favorites_only = !tab.favorites_only;
                             tab.filter_dirty = true;
                             tab.reset_list_scroll = true;
                         }
-                        if widgets::segment_chip(ui, "子目录", tab.recursive)
-                            .hover_tip("切换是否递归扫描子文件夹")
-                            .clicked()
+                        if widgets::segment_chip(
+                            ui,
+                            i18n::tr("子目录", "Subfolders"),
+                            tab.recursive,
+                        )
+                        .hover_tip(i18n::tr(
+                            "切换是否递归扫描子文件夹",
+                            "Include subfolders recursively",
+                        ))
+                        .clicked()
                         {
                             tab.recursive = !tab.recursive;
                             recursive_changed = true;
@@ -154,7 +165,10 @@ impl ExifStudioApp {
                     if ui
                         .add(
                             TextEdit::singleline(&mut tab.search)
-                                .hint_text("搜索文件名、相机、镜头…")
+                                .hint_text(i18n::tr(
+                                    "搜索文件名、相机、镜头…",
+                                    "Search filename, camera, lens…",
+                                ))
                                 .desired_width(search_w),
                         )
                         .changed()
@@ -170,7 +184,7 @@ impl ExifStudioApp {
                                     .corner_radius(6)
                                     .min_size(Vec2::new(24.0, 24.0)),
                             )
-                            .hover_tip("清空搜索")
+                            .hover_tip(i18n::tr("清空搜索", "Clear search"))
                             .clicked()
                     {
                         tab.search.clear();
@@ -188,7 +202,7 @@ impl ExifStudioApp {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     if widgets::segment_chip(
                         ui,
-                        &format!("全部 {total}"),
+                        &format!("{} {total}", i18n::tr("全部", "All")),
                         tab.kind_filter == KindFilter::All,
                     )
                     .clicked()
@@ -198,7 +212,7 @@ impl ExifStudioApp {
                     }
                     if widgets::segment_chip(
                         ui,
-                        &format!("图 {images}"),
+                        &format!("{} {images}", i18n::tr("图", "Photos")),
                         tab.kind_filter == KindFilter::Images,
                     )
                     .clicked()
@@ -208,7 +222,7 @@ impl ExifStudioApp {
                     }
                     if widgets::segment_chip(
                         ui,
-                        &format!("视 {videos}"),
+                        &format!("{} {videos}", i18n::tr("视", "Videos")),
                         tab.kind_filter == KindFilter::Videos,
                     )
                     .clicked()
@@ -266,7 +280,8 @@ impl ExifStudioApp {
                     if response.drag_stopped() || response.clicked() {
                         zoom_commit = true;
                     }
-                    response.hover_tip("缩放缩略图网格大小");
+                    response
+                        .hover_tip(i18n::tr("缩放缩略图网格大小", "Adjust thumbnail grid size"));
                 });
 
                 let folder_groups_list = std::mem::take(&mut tab.folder_group_cache);
@@ -286,17 +301,25 @@ impl ExifStudioApp {
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    RichText::new(format!("已选 {} 项", tab.selected_set.len()))
-                                        .size(11.5)
-                                        .strong()
-                                        .color(p.ice),
+                                    RichText::new(if i18n::is_en() {
+                                        format!("{} selected", tab.selected_set.len())
+                                    } else {
+                                        format!("已选 {} 项", tab.selected_set.len())
+                                    })
+                                    .size(11.5)
+                                    .strong()
+                                    .color(p.ice),
                                 );
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if widgets::btn_ghost(ui, "取消多选").clicked() {
+                                    if widgets::btn_ghost(ui, i18n::tr("取消多选", "Clear"))
+                                        .clicked()
+                                    {
                                         clear_multi = true;
                                     }
-                                    if widgets::btn_ghost(ui, "全选当前").clicked() {
+                                    if widgets::btn_ghost(ui, i18n::tr("全选当前", "Select All"))
+                                        .clicked()
+                                    {
                                         select_all = true;
                                     }
                                 });
@@ -325,13 +348,22 @@ impl ExifStudioApp {
 
                 if tab.filtered.is_empty() {
                     let message = if tab.scanning {
-                        "正在读取元数据…"
+                        i18n::tr("正在读取元数据…", "Reading metadata…")
                     } else if tab.entries.is_empty() {
-                        "没有找到支持的图片或视频"
+                        i18n::tr(
+                            "没有找到支持的图片或视频",
+                            "No supported photos or videos found",
+                        )
                     } else if tab.favorites_only {
-                        "还没有优选照片；可点击缩略图右上角星标"
+                        i18n::tr(
+                            "还没有优选照片；可点击缩略图右上角星标",
+                            "No starred photos yet — click the star icon on any thumbnail",
+                        )
                     } else {
-                        "没有匹配当前筛选条件的文件"
+                        i18n::tr(
+                            "没有匹配当前筛选条件的文件",
+                            "No files match the current filter",
+                        )
                     };
                     ui.add_space(28.0);
                     ui.vertical_centered(|ui| {
@@ -575,18 +607,31 @@ impl ExifStudioApp {
                     ui.spinner();
                     ui.add_space(10.0);
                     let message = if tab.scan_queued {
-                        "当前标签页正在排队，等待其他文件夹扫描完成…".to_string()
+                        i18n::tr(
+                            "当前标签页正在排队，等待其他文件夹扫描完成…",
+                            "Queued — waiting for another folder scan to finish…",
+                        )
+                        .to_string()
                     } else if tab.scan_total == 0 {
-                        format!("正在发现文件… 已找到 {} 个", tab.scan_discovered)
+                        if i18n::is_en() {
+                            format!("Discovering files… {} found", tab.scan_discovered)
+                        } else {
+                            format!("正在发现文件… 已找到 {} 个", tab.scan_discovered)
+                        }
+                    } else if i18n::is_en() {
+                        format!("Reading metadata… {} / {}", tab.scan_done, tab.scan_total)
                     } else {
                         format!("正在读取元数据… {} / {}", tab.scan_done, tab.scan_total)
                     };
                     ui.label(RichText::new(message).size(13.0).color(p.muted));
                 } else {
                     ui.label(
-                        RichText::new("从左侧选择一个文件查看详情（Ctrl / Shift 可多选批量处理）")
-                            .size(13.0)
-                            .color(p.muted),
+                        RichText::new(i18n::tr(
+                            "从左侧选择一个文件查看详情（Ctrl / Shift 可多选批量处理）",
+                            "Select a file on the left to inspect (Ctrl / Shift for batch editing)",
+                        ))
+                        .size(13.0)
+                        .color(p.muted),
                     );
                 }
             });
@@ -642,7 +687,7 @@ pub(super) fn photo_tile(
     let mut check_clicked = false;
     let mut star_hovered = false;
     let mut check_hovered = false;
-    let mut star_label = "设为星标";
+    let mut star_label = i18n::tr("设为星标", "Star photo");
 
     if ui.is_rect_visible(rect) {
         let hovered = response.hovered();
@@ -779,7 +824,7 @@ pub(super) fn photo_tile(
             ui.painter().text(
                 badge.center(),
                 Align2::CENTER_CENTER,
-                "优选",
+                i18n::tr("优选", "Best"),
                 FontId::proportional(9.5),
                 p.amber,
             );
@@ -795,12 +840,12 @@ pub(super) fn photo_tile(
             .is_some_and(|position| star_rect.contains(position));
         star_label = if favorite {
             if auto_badge {
-                "取消自动优选"
+                i18n::tr("取消自动优选", "Dismiss auto-pick")
             } else {
-                "取消星标"
+                i18n::tr("取消星标", "Remove star")
             }
         } else {
-            "设为星标"
+            i18n::tr("设为星标", "Star photo")
         };
         if favorite || auto_badge || hovered {
             ui.painter().circle_filled(
@@ -859,13 +904,18 @@ pub(super) fn photo_tile(
         star_label.to_string()
     } else if check_hovered {
         if in_selection_set {
-            "从多选中取消".to_string()
+            i18n::tr("从多选中取消", "Remove from selection").to_string()
         } else {
-            "加入多选（Ctrl+点击）".to_string()
+            i18n::tr("加入多选（Ctrl+点击）", "Add to selection (Ctrl+Click)").to_string()
         }
     } else {
         match &entry.read_error {
-            Some(error) => format!("{}\n无法读取：{}", entry.name, friendly_media_error(error)),
+            Some(error) => format!(
+                "{}\n{}{}",
+                entry.name,
+                i18n::tr("无法读取：", "Read error: "),
+                friendly_media_error(error)
+            ),
             None => {
                 let mut parts = vec![entry.name.clone(), entry.size_label()];
                 if let Some(res) = entry.resolution_label() {

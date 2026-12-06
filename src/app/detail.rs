@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 
 use crate::exif_io;
+use crate::i18n;
 use crate::map_picker::{self, MapPickerTarget};
 use crate::model::{
     CAMERA_BRANDS, MediaEntry, MediaKind, format_bytes, format_friendly_local,
@@ -44,7 +45,7 @@ impl ExifStudioApp {
             widgets::pill(ui, entry.kind.label(), color);
             widgets::pill(ui, &entry.format_label(), p.coffee);
             if tab.scanning {
-                widgets::pill(ui, "扫描中", p.teal);
+                widgets::pill(ui, i18n::tr("扫描中", "Scanning"), p.teal);
             }
             ui.add_space(4.0);
             ui.add(
@@ -71,23 +72,29 @@ impl ExifStudioApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 if entry.kind == MediaKind::Video {
-                    if widgets::btn_amber(ui, "播放")
-                        .hover_tip("在系统默认播放器中打开")
+                    if widgets::btn_amber(ui, i18n::tr("播放", "Play"))
+                        .hover_tip(i18n::tr(
+                            "在系统默认播放器中打开",
+                            "Open in system default player",
+                        ))
                         .clicked()
                     {
                         play_video = true;
                     }
-                } else if widgets::btn_secondary(ui, "大图预览")
-                    .hover_tip("全屏灯箱预览，支持缩放与拖拽 (Space)")
+                } else if widgets::btn_secondary(ui, i18n::tr("大图预览", "Lightbox"))
+                    .hover_tip(i18n::tr(
+                        "全屏灯箱预览，支持缩放与拖拽 (Space)",
+                        "Open full-screen Lightbox with zoom & pan (Space)",
+                    ))
                     .clicked()
                 {
                     open_lightbox = true;
                 }
-                if widgets::btn_ghost(ui, "重新读取").clicked() {
+                if widgets::btn_ghost(ui, i18n::tr("重新读取", "Reload")).clicked() {
                     reload = true;
                 }
-                if widgets::btn_ghost(ui, "打开位置")
-                    .hover_tip("在系统文件管理器中定位")
+                if widgets::btn_ghost(ui, i18n::tr("打开位置", "Show in Folder"))
+                    .hover_tip(i18n::tr("在系统文件管理器中定位", "Reveal in file manager"))
                     .clicked()
                 {
                     reveal = true;
@@ -99,7 +106,8 @@ impl ExifStudioApp {
             ui.add(
                 Label::new(
                     RichText::new(format!(
-                        "无法读取照片元数据：{}",
+                        "{}{}",
+                        i18n::tr("无法读取照片元数据：", "Failed to read metadata: "),
                         friendly_media_error(error)
                     ))
                     .size(11.0)
@@ -196,7 +204,7 @@ impl ExifStudioApp {
                         ui.painter().text(
                             hint_rect.center(),
                             Align2::CENTER_CENTER,
-                            "点击 / Space 大图缩放",
+                            i18n::tr("点击 / Space 大图缩放", "Click / Space for Lightbox"),
                             FontId::proportional(10.0),
                             hint_fg,
                         );
@@ -213,7 +221,7 @@ impl ExifStudioApp {
                     ui.painter().text(
                         rect.center() - Vec2::new(0.0, 16.0),
                         Align2::CENTER_CENTER,
-                        "无法生成预览",
+                        i18n::tr("无法生成预览", "Preview Unavailable"),
                         FontId::proportional(15.0),
                         p.text,
                     );
@@ -229,7 +237,10 @@ impl ExifStudioApp {
                         Vec2::new(76.0, widgets::BTN_HEIGHT),
                     );
                     if ui
-                        .put(button_rect, widgets::button_secondary_widget(ui, "重试"))
+                        .put(
+                            button_rect,
+                            widgets::button_secondary_widget(ui, i18n::tr("重试", "Retry")),
+                        )
                         .clicked()
                     {
                         retry = true;
@@ -242,7 +253,11 @@ impl ExifStudioApp {
                             ui.add_space(60.0);
                             ui.spinner();
                             ui.add_space(8.0);
-                            ui.label(RichText::new("正在生成预览…").size(12.0).color(p.muted));
+                            ui.label(
+                                RichText::new(i18n::tr("正在生成预览…", "Generating preview…"))
+                                    .size(12.0)
+                                    .color(p.muted),
+                            );
                         },
                     );
                 }
@@ -273,19 +288,27 @@ impl ExifStudioApp {
         let dirty = tab.edit_is_dirty();
         let mut next_tab = tab.detail_tab;
         ui.horizontal(|ui| {
-            if tab_button(ui, "完整信息", tab.detail_tab == DetailTab::Info).clicked() {
+            if tab_button(
+                ui,
+                i18n::tr("完整信息", "Metadata"),
+                tab.detail_tab == DetailTab::Info,
+            )
+            .clicked()
+            {
                 next_tab = DetailTab::Info;
             }
             if entry.kind == MediaKind::Image {
                 let response = ui.add_enabled(
                     writable,
-                    Button::new(RichText::new("编辑 EXIF").size(12.5).color(
-                        if tab.detail_tab == DetailTab::Edit {
-                            p.ice
-                        } else {
-                            p.muted
-                        },
-                    ))
+                    Button::new(
+                        RichText::new(i18n::tr("编辑 EXIF", "Edit EXIF"))
+                            .size(12.5)
+                            .color(if tab.detail_tab == DetailTab::Edit {
+                                p.ice
+                            } else {
+                                p.muted
+                            }),
+                    )
                     .frame(tab.detail_tab == DetailTab::Edit)
                     .fill(if tab.detail_tab == DetailTab::Edit {
                         p.surface_soft
@@ -298,19 +321,25 @@ impl ExifStudioApp {
                     next_tab = DetailTab::Edit;
                 }
                 if !writable {
-                    response.on_disabled_hover_text("该格式不支持写入 EXIF");
+                    response.on_disabled_hover_text(i18n::tr(
+                        "该格式不支持写入 EXIF",
+                        "EXIF writing is not supported for this format",
+                    ));
                 }
             }
             if dirty {
                 ui.add_space(6.0);
-                widgets::pill(ui, "有未保存修改", p.amber);
+                widgets::pill(ui, i18n::tr("有未保存修改", "Unsaved"), p.amber);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if entry.kind == MediaKind::Video {
                     ui.label(
-                        RichText::new("视频容器元数据为只读")
-                            .size(11.0)
-                            .color(p.coffee),
+                        RichText::new(i18n::tr(
+                            "视频容器元数据为只读",
+                            "Video container metadata is read-only",
+                        ))
+                        .size(11.0)
+                        .color(p.coffee),
                     );
                 }
             });
@@ -331,23 +360,38 @@ impl ExifStudioApp {
         let mut watermark = false;
         let mut extract_template = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("文件信息").size(14.5).strong().color(p.text));
+            ui.label(
+                RichText::new(i18n::tr("文件信息", "File Info"))
+                    .size(14.5)
+                    .strong()
+                    .color(p.text),
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if widgets::btn_ghost(ui, "复制全部").clicked() {
+                if widgets::btn_ghost(ui, i18n::tr("复制全部", "Copy All")).clicked() {
                     copy = true;
                 }
                 if entry.kind == MediaKind::Image {
-                    if widgets::btn_ghost(ui, "隐写水印")
-                        .hover_tip("写入或识别不可见水印")
+                    if widgets::btn_ghost(ui, i18n::tr("隐写水印", "Watermark"))
+                        .hover_tip(i18n::tr(
+                            "写入或识别不可见水印",
+                            "Embed or detect invisible LSB watermark",
+                        ))
                         .clicked()
                     {
                         watermark = true;
                     }
                     if is_writable_extension(&entry.ext)
-                        && widgets::btn_tinted(ui, "提取为批量模板", p.ice)
-                            .hover_tip("把当前照片的相机、镜头、焦段、GPS 与署名装填到批量工作台，方便同步给其他照片")
-                            .clicked()
+                        && widgets::btn_tinted(
+                            ui,
+                            i18n::tr("提取为批量模板", "Use as Batch Template"),
+                            p.ice,
+                        )
+                        .hover_tip(i18n::tr(
+                            "把当前照片的相机、镜头、焦段、GPS 与署名装填到批量工作台，方便同步给其他照片",
+                            "Load this photo's camera, lens, focal length, GPS, and credits into the batch workbench",
+                        ))
+                        .clicked()
                     {
                         extract_template = true;
                     }
@@ -356,19 +400,27 @@ impl ExifStudioApp {
         });
         ui.add_space(6.0);
         widgets::card(ui, |ui| {
-            info_row(ui, "文件名", &entry.name);
-            info_row(ui, "路径", &entry.path.display().to_string());
+            info_row(ui, i18n::tr("文件名", "Filename"), &entry.name);
             info_row(
                 ui,
-                "类型",
+                i18n::tr("路径", "Path"),
+                &entry.path.display().to_string(),
+            );
+            info_row(
+                ui,
+                i18n::tr("类型", "Type"),
                 &format!("{} · {}", entry.kind.label(), entry.format_label()),
             );
-            info_row(ui, "大小", &entry.size_label());
+            info_row(ui, i18n::tr("大小", "Size"), &entry.size_label());
             if let Some(modified) = entry.modified {
-                info_row(ui, "修改时间", &format_friendly_local(&modified));
+                info_row(
+                    ui,
+                    i18n::tr("修改时间", "Modified"),
+                    &format_friendly_local(&modified),
+                );
             }
             if let Some(resolution) = entry.resolution_label() {
-                info_row(ui, "尺寸", &resolution);
+                info_row(ui, i18n::tr("尺寸", "Dimensions"), &resolution);
             }
             match entry.kind {
                 MediaKind::Image => {
@@ -377,7 +429,15 @@ impl ExifStudioApp {
                         .as_ref()
                         .map(|info| info.has_exif)
                         .unwrap_or(false);
-                    info_row(ui, "EXIF", if has_exif { "有" } else { "无" });
+                    info_row(
+                        ui,
+                        "EXIF",
+                        if has_exif {
+                            i18n::tr("有", "Present")
+                        } else {
+                            i18n::tr("无", "None")
+                        },
+                    );
                     if let Some(gps) = entry.image.as_ref().and_then(|info| info.gps) {
                         info_row(ui, "GPS", &format!("{:.6}, {:.6}", gps.0, gps.1));
                     }
@@ -388,24 +448,42 @@ impl ExifStudioApp {
                     {
                         info_row(ui, "GPS", &format!("{:.6}, {:.6}", gps.0, gps.1));
                     }
-                    info_row(ui, "元数据", "容器标签 · 只读");
+                    info_row(
+                        ui,
+                        i18n::tr("元数据", "Metadata"),
+                        i18n::tr("容器标签 · 只读", "Container tags · Read-only"),
+                    );
                 }
             }
         });
 
         if let Some(error) = &details.exif_error {
             ui.add_space(10.0);
-            warning_card(ui, "照片读取提示", &friendly_media_error(error));
+            warning_card(
+                ui,
+                i18n::tr("照片读取提示", "Read Notice"),
+                &friendly_media_error(error),
+            );
         }
         if let Some(error) = &details.write_error {
             ui.add_space(10.0);
-            warning_card(ui, "EXIF 写入不可用", error);
+            warning_card(
+                ui,
+                i18n::tr("EXIF 写入不可用", "EXIF Write Unavailable"),
+                error,
+            );
         }
 
         if details.groups.is_empty() {
             ui.add_space(10.0);
             widgets::card(ui, |ui| {
-                widgets::empty_hint(ui, "这个文件没有可读取的 EXIF 信息");
+                widgets::empty_hint(
+                    ui,
+                    i18n::tr(
+                        "这个文件没有可读取的 EXIF 信息",
+                        "No readable EXIF metadata found in this file",
+                    ),
+                );
             });
         } else {
             for group in &details.groups {
@@ -421,10 +499,15 @@ impl ExifStudioApp {
                 let collapsed = self.collapsed.contains(&group.name);
                 let mut toggle = false;
                 widgets::card(ui, |ui| {
+                    let count_text = if i18n::is_en() {
+                        format!("{visible_count} tags")
+                    } else {
+                        format!("{visible_count} 项")
+                    };
                     if widgets::collapsible_header(
                         ui,
-                        &group.name,
-                        &format!("{visible_count} 项"),
+                        i18n::translate_exif_group(&group.name),
+                        &count_text,
                         collapsed,
                     ) {
                         toggle = true;
@@ -441,7 +524,11 @@ impl ExifStudioApp {
                             if shown > 0 {
                                 ui.add_space(1.5);
                             }
-                            info_row(ui, &field.label, &field.value);
+                            info_row(
+                                ui,
+                                i18n::translate_exif_label(&field.label),
+                                &i18n::translate_datetime_display(&field.value),
+                            );
                             shown += 1;
                         }
                     }
@@ -459,7 +546,10 @@ impl ExifStudioApp {
         if copy {
             let text = build_info_text(entry, &details.groups, show_raw);
             ui.ctx().copy_text(text);
-            self.set_toast(ToastKind::Success, "已复制全部元数据");
+            self.set_toast(
+                ToastKind::Success,
+                i18n::tr("已复制全部元数据", "Metadata copied to clipboard"),
+            );
         }
         if watermark {
             self.watermark_dialog = Some(WatermarkDialog::new(
@@ -475,13 +565,26 @@ impl ExifStudioApp {
                     if count > 0 {
                         self.set_toast(
                             ToastKind::Success,
-                            format!(
-                                "已从 {} 提取 {count} 项参数到批量草稿（多选后可直接套用）",
-                                entry.name
-                            ),
+                            if i18n::is_en() {
+                                format!(
+                                    "Loaded {count} fields from {} into batch template (multi-select to apply)",
+                                    entry.name
+                                )
+                            } else {
+                                format!(
+                                    "已从 {} 提取 {count} 项参数到批量草稿（多选后可直接套用）",
+                                    entry.name
+                                )
+                            },
                         );
                     } else {
-                        self.set_toast(ToastKind::Info, "该照片没有可提取的器材/GPS/署名字段");
+                        self.set_toast(
+                            ToastKind::Info,
+                            i18n::tr(
+                                "该照片没有可提取的器材/GPS/署名字段",
+                                "No camera, GPS, or credit fields found to extract",
+                            ),
+                        );
                     }
                 }
                 Err(err) => self.set_toast(ToastKind::Error, err),
@@ -498,26 +601,39 @@ impl ExifStudioApp {
         if !details.is_writable {
             widgets::card(ui, |ui| {
                 ui.label(
-                    RichText::new("该格式不支持写入 EXIF")
-                        .size(14.0)
-                        .strong()
-                        .color(p.text),
+                    RichText::new(i18n::tr(
+                        "该格式不支持写入 EXIF",
+                        "EXIF writing is not supported for this format",
+                    ))
+                    .size(14.0)
+                    .strong()
+                    .color(p.text),
                 );
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new("支持写入的格式：JPEG、PNG、TIFF、WebP、HEIF、AVIF、JXL。")
-                        .size(12.0)
-                        .color(p.muted),
+                    RichText::new(i18n::tr(
+                        "支持写入的格式：JPEG、PNG、TIFF、WebP、HEIF、AVIF、JXL。",
+                        "Writable formats: JPEG, PNG, TIFF, WebP, HEIF, AVIF, JXL.",
+                    ))
+                    .size(12.0)
+                    .color(p.muted),
                 );
             });
             return;
         }
         let Some(original) = details.original.clone() else {
-            let error = details
-                .write_error
-                .clone()
-                .unwrap_or_else(|| "无法读取可编辑的 EXIF 字段".to_string());
-            warning_card(ui, "EXIF 写入不可用", &error);
+            let error = details.write_error.clone().unwrap_or_else(|| {
+                i18n::tr(
+                    "无法读取可编辑的 EXIF 字段",
+                    "Unable to load editable EXIF fields",
+                )
+                .to_string()
+            });
+            warning_card(
+                ui,
+                i18n::tr("EXIF 写入不可用", "EXIF Write Unavailable"),
+                &error,
+            );
             return;
         };
         let mut editable = details.editable.clone().unwrap_or_else(|| original.clone());
@@ -533,16 +649,28 @@ impl ExifStudioApp {
 
         widgets::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("编辑 EXIF").size(14.5).strong().color(p.text));
+                ui.label(
+                    RichText::new(i18n::tr("编辑 EXIF", "Edit EXIF"))
+                        .size(14.5)
+                        .strong()
+                        .color(p.text),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add_enabled(
                             dirty,
-                            Button::new(RichText::new("保存修改").size(12.5).color(p.on_accent))
-                                .fill(p.ice)
-                                .stroke(Stroke::NONE),
+                            Button::new(
+                                RichText::new(i18n::tr("保存修改", "Save Changes"))
+                                    .size(12.5)
+                                    .color(p.on_accent),
+                            )
+                            .fill(p.ice)
+                            .stroke(Stroke::NONE),
                         )
-                        .hover_tip("把当前修改写入文件 (Ctrl+S)")
+                        .hover_tip(i18n::tr(
+                            "把当前修改写入文件 (Ctrl+S)",
+                            "Write changes to disk (Ctrl+S)",
+                        ))
                         .clicked()
                     {
                         save_clicked = true;
@@ -550,7 +678,10 @@ impl ExifStudioApp {
                     if ui
                         .add_enabled(
                             dirty,
-                            Button::new(RichText::new("撤销修改").size(12.0)).fill(p.surface_soft),
+                            Button::new(
+                                RichText::new(i18n::tr("撤销修改", "Revert")).size(12.0),
+                            )
+                            .fill(p.surface_soft),
                         )
                         .clicked()
                     {
@@ -558,10 +689,17 @@ impl ExifStudioApp {
                     }
                     if ui
                         .add(
-                            Button::new(RichText::new("一键脱敏").size(11.5).color(p.teal))
-                                .fill(widgets::color_soft(p.teal, 20)),
+                            Button::new(
+                                RichText::new(i18n::tr("一键脱敏", "Scrub Privacy"))
+                                    .size(11.5)
+                                    .color(p.teal),
+                            )
+                            .fill(widgets::color_soft(p.teal, 20)),
                         )
-                        .hover_tip("清空 GPS 坐标、作者、版权与处理软件（保留拍摄时间与曝光参数）")
+                        .hover_tip(i18n::tr(
+                            "清空 GPS 坐标、作者、版权与处理软件（保留拍摄时间与曝光参数）",
+                            "Clear GPS, artist, copyright, software, and comments (keeps capture time & exposure)",
+                        ))
                         .clicked()
                     {
                         editable.gps_latitude.clear();
@@ -578,11 +716,19 @@ impl ExifStudioApp {
             ui.horizontal(|ui| {
                 ui.checkbox(
                     &mut backup,
-                    RichText::new("写入前创建 .bak 备份").size(11.5),
+                    RichText::new(i18n::tr(
+                        "写入前创建 .bak 备份",
+                        "Create .bak backup before writing",
+                    ))
+                    .size(11.5),
                 );
                 ui.add_space(8.0);
                 if dirty {
-                    ui.label(RichText::new("有未保存的修改").size(11.0).color(p.amber));
+                    ui.label(
+                        RichText::new(i18n::tr("有未保存的修改", "Unsaved changes"))
+                            .size(11.0)
+                            .color(p.amber),
+                    );
                 } else if let Some(message) = &last_saved {
                     ui.label(RichText::new(message).size(11.0).color(p.green));
                 }
@@ -591,34 +737,38 @@ impl ExifStudioApp {
 
         ui.add_space(10.0);
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, "描述与署名", "留空表示不写入或清除该项");
+            widgets::section_header(
+                ui,
+                i18n::tr("描述与署名", "Description & Credits"),
+                i18n::tr("留空表示不写入或清除该项", "Leave blank to omit or clear"),
+            );
             labeled_field(
                 ui,
-                "图像描述",
+                i18n::tr("图像描述", "Description"),
                 true,
-                "例如：傍晚的城市天际线",
+                i18n::tr("例如：傍晚的城市天际线", "e.g. City skyline at dusk"),
                 &mut editable.description,
             );
             ui.columns(2, |columns| {
                 labeled_field(
                     &mut columns[0],
-                    "作者",
+                    i18n::tr("作者", "Artist"),
                     true,
-                    "摄影师姓名",
+                    i18n::tr("摄影师姓名", "Photographer name"),
                     &mut editable.artist,
                 );
                 labeled_field(
                     &mut columns[1],
-                    "版权",
+                    i18n::tr("版权", "Copyright"),
                     true,
-                    "例如 © 2026 for404cat",
+                    i18n::tr("例如 © 2026 for404cat", "e.g. © 2026 Author"),
                     &mut editable.copyright,
                 );
                 labeled_field(
                     &mut columns[0],
-                    "处理软件",
+                    i18n::tr("处理软件", "Software"),
                     true,
-                    "例如 Adobe Lightroom",
+                    i18n::tr("例如 Adobe Lightroom", "e.g. Adobe Lightroom"),
                     &mut editable.software,
                 );
             });
@@ -626,10 +776,10 @@ impl ExifStudioApp {
 
         ui.add_space(10.0);
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, "设备与镜头", "");
+            widgets::section_header(ui, i18n::tr("设备与镜头", "Camera & Lens"), "");
             ui.columns(2, |columns| {
                 let brand = &mut columns[0];
-                field_label(brand, "相机品牌", false);
+                field_label(brand, i18n::tr("相机品牌", "Camera Make"), false);
                 let selected_brand = if editable.make.trim().is_empty() {
                     "未设置"
                 } else if brand_custom {
@@ -637,12 +787,20 @@ impl ExifStudioApp {
                 } else {
                     matched_brand.unwrap_or("其他")
                 };
+                let selected_brand_disp = if selected_brand == "未设置" {
+                    i18n::tr("未设置", "Not set")
+                } else {
+                    i18n::translate_brand(selected_brand)
+                };
                 ComboBox::from_id_salt(("camera-brand", tab.id))
-                    .selected_text(selected_brand)
+                    .selected_text(selected_brand_disp)
                     .width(brand.available_width())
                     .show_ui(brand, |ui| {
                         if ui
-                            .selectable_label(selected_brand == "未设置", "未设置")
+                            .selectable_label(
+                                selected_brand == "未设置",
+                                i18n::tr("未设置", "Not set"),
+                            )
                             .clicked()
                             && !editable.make.trim().is_empty()
                         {
@@ -651,7 +809,10 @@ impl ExifStudioApp {
                         }
                         for candidate in CAMERA_BRANDS {
                             if ui
-                                .selectable_label(selected_brand == candidate, candidate)
+                                .selectable_label(
+                                    selected_brand == candidate,
+                                    i18n::translate_brand(candidate),
+                                )
                                 .clicked()
                                 && selected_brand != candidate
                             {
@@ -668,40 +829,44 @@ impl ExifStudioApp {
                     brand.add_space(4.0);
                     labeled_field(
                         brand,
-                        "自定义品牌",
+                        i18n::tr("自定义品牌", "Custom Make"),
                         false,
-                        "输入相机品牌",
+                        i18n::tr("输入相机品牌", "Enter camera make"),
                         &mut editable.make,
                     );
                 }
                 labeled_field(
                     &mut columns[1],
-                    "相机型号",
+                    i18n::tr("相机型号", "Camera Model"),
                     true,
-                    "例如 ILCE-7M4、EOS R5",
+                    i18n::tr("例如 ILCE-7M4、EOS R5", "e.g. ILCE-7M4, EOS R5"),
                     &mut editable.model,
                 );
                 labeled_field(
                     &mut columns[0],
-                    "镜头品牌",
+                    i18n::tr("镜头品牌", "Lens Make"),
                     true,
-                    "例如 SONY、SIGMA",
+                    i18n::tr("例如 SONY、SIGMA", "e.g. SONY, SIGMA"),
                     &mut editable.lens_make,
                 );
                 labeled_field(
                     &mut columns[1],
-                    "镜头型号",
+                    i18n::tr("镜头型号", "Lens Model"),
                     true,
-                    "例如 FE 24-70mm F2.8 GM II",
+                    i18n::tr("例如 FE 24-70mm F2.8 GM II", "e.g. FE 24-70mm F2.8 GM II"),
                     &mut editable.lens_model,
                 );
             });
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("方向").size(11.5).color(p.muted));
+                ui.label(
+                    RichText::new(i18n::tr("方向", "Orientation"))
+                        .size(11.5)
+                        .color(p.muted),
+                );
                 ComboBox::from_id_salt("orientation")
                     .selected_text(orientation_label(editable.orientation))
-                    .width(156.0)
+                    .width(172.0)
                     .show_ui(ui, |ui| {
                         for (value, label) in orientation_options() {
                             ui.selectable_value(&mut editable.orientation, value, label);
@@ -712,12 +877,19 @@ impl ExifStudioApp {
 
         ui.add_space(10.0);
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, "拍摄参数", "自动转换为 EXIF 有理数");
+            widgets::section_header(
+                ui,
+                i18n::tr("拍摄参数", "Exposure Settings"),
+                i18n::tr(
+                    "自动转换为 EXIF 有理数",
+                    "Encoded as EXIF rationals automatically",
+                ),
+            );
             ui.columns(3, |columns| {
                 unit_field(&mut columns[0], "ISO", None, None, "100", &mut editable.iso);
                 unit_field(
                     &mut columns[1],
-                    "光圈",
+                    i18n::tr("光圈", "Aperture"),
                     Some("f /"),
                     None,
                     "2.8",
@@ -725,7 +897,7 @@ impl ExifStudioApp {
                 );
                 unit_field(
                     &mut columns[2],
-                    "快门",
+                    i18n::tr("快门", "Shutter"),
                     None,
                     Some("s"),
                     "1/125",
@@ -733,7 +905,7 @@ impl ExifStudioApp {
                 );
                 unit_field(
                     &mut columns[0],
-                    "焦距",
+                    i18n::tr("焦距", "Focal Length"),
                     None,
                     Some("mm"),
                     "35",
@@ -741,7 +913,7 @@ impl ExifStudioApp {
                 );
                 unit_field(
                     &mut columns[1],
-                    "35mm 等效",
+                    i18n::tr("35mm 等效", "35mm Equiv"),
                     None,
                     Some("mm"),
                     "52",
@@ -752,20 +924,24 @@ impl ExifStudioApp {
 
         ui.add_space(10.0);
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, "时间信息", "");
+            widgets::section_header(ui, i18n::tr("时间信息", "Timestamp"), "");
             datetime_field(ui, &mut editable.date_time_original);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("时区偏移").size(11.5).color(p.muted));
+                ui.label(
+                    RichText::new(i18n::tr("时区偏移", "UTC Offset"))
+                        .size(11.5)
+                        .color(p.muted),
+                );
                 ui.add(
                     TextEdit::singleline(&mut editable.offset_time_original)
                         .hint_text("+08:00")
                         .desired_width(96.0),
                 );
-                if widgets::btn_ghost(ui, "当前时间").clicked() {
+                if widgets::btn_ghost(ui, i18n::tr("当前时间", "Set Now")).clicked() {
                     insert_now = true;
                 }
                 if !editable.date_time_original.trim().is_empty()
-                    && widgets::btn_ghost(ui, "清除").clicked()
+                    && widgets::btn_ghost(ui, i18n::tr("清除", "Clear")).clicked()
                 {
                     editable.date_time_original.clear();
                 }
@@ -777,27 +953,30 @@ impl ExifStudioApp {
         widgets::card(ui, |ui| {
             widgets::section_header(
                 ui,
-                "GPS 位置",
-                "十进制度 · 支持下方开源在线地图直接点选或展开大地图搜索",
+                i18n::tr("GPS 位置", "GPS Location"),
+                i18n::tr(
+                    "十进制度 · 支持下方开源在线地图直接点选或展开大地图搜索",
+                    "Decimal degrees · Click map below to drop a pin or expand for place search",
+                ),
             );
             ui.columns(3, |columns| {
                 labeled_field(
                     &mut columns[0],
-                    "纬度",
+                    i18n::tr("纬度", "Latitude"),
                     true,
                     "31.2304",
                     &mut editable.gps_latitude,
                 );
                 labeled_field(
                     &mut columns[1],
-                    "经度",
+                    i18n::tr("经度", "Longitude"),
                     true,
                     "121.4737",
                     &mut editable.gps_longitude,
                 );
                 labeled_field(
                     &mut columns[2],
-                    "海拔 (m)",
+                    i18n::tr("海拔 (m)", "Altitude (m)"),
                     true,
                     "12.5",
                     &mut editable.gps_altitude,
@@ -819,15 +998,21 @@ impl ExifStudioApp {
             ui.horizontal(|ui| {
                 if invalid {
                     ui.label(
-                        RichText::new("纬度需在 -90…90，经度需在 -180…180。")
-                            .size(11.0)
-                            .color(p.red),
+                        RichText::new(i18n::tr(
+                            "纬度需在 -90…90，经度需在 -180…180。",
+                            "Latitude must be in -90…90, longitude in -180…180.",
+                        ))
+                        .size(11.0)
+                        .color(p.red),
                     );
                 } else {
                     ui.label(
-                        RichText::new("北纬/东经为正，南纬/西经为负；单击地图即可落点。")
-                            .size(11.0)
-                            .color(p.coffee),
+                        RichText::new(i18n::tr(
+                            "北纬/东经为正，南纬/西经为负；单击地图即可落点。",
+                            "N/E positive, S/W negative · Click map to place marker.",
+                        ))
+                        .size(11.0)
+                        .color(p.coffee),
                     );
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -835,14 +1020,17 @@ impl ExifStudioApp {
                     if (!editable.gps_latitude.trim().is_empty()
                         || !editable.gps_longitude.trim().is_empty()
                         || !editable.gps_altitude.trim().is_empty())
-                        && widgets::btn_ghost(ui, "清除位置").clicked()
+                        && widgets::btn_ghost(ui, i18n::tr("清除位置", "Clear GPS")).clicked()
                     {
                         editable.gps_latitude.clear();
                         editable.gps_longitude.clear();
                         editable.gps_altitude.clear();
                     }
-                    if widgets::btn_tinted(ui, "大地图选点", p.ice)
-                        .hover_tip("展开全屏在线地图，支持地名搜索与街道级精准选点")
+                    if widgets::btn_tinted(ui, i18n::tr("大地图选点", "Open Map Picker"), p.ice)
+                        .hover_tip(i18n::tr(
+                            "展开全屏在线地图，支持地名搜索与街道级精准选点",
+                            "Open full-screen map with place search and street-level picking",
+                        ))
                         .clicked()
                     {
                         open_single_map = true;
@@ -876,10 +1064,10 @@ impl ExifStudioApp {
 
         ui.add_space(10.0);
         widgets::card(ui, |ui| {
-            widgets::section_header(ui, "用户备注", "UserComment");
+            widgets::section_header(ui, i18n::tr("用户备注", "User Comment"), "UserComment");
             ui.add(
                 TextEdit::multiline(&mut editable.user_comment)
-                    .hint_text("输入备注信息…")
+                    .hint_text(i18n::tr("输入备注信息…", "Enter comment…"))
                     .desired_rows(3)
                     .desired_width(f32::INFINITY),
             );
@@ -910,7 +1098,10 @@ impl ExifStudioApp {
                     !fields.make.trim().is_empty() && known_camera_brand(&fields.make).is_none()
                 });
             }
-            self.set_toast(ToastKind::Info, "已撤销未保存的修改");
+            self.set_toast(
+                ToastKind::Info,
+                i18n::tr("已撤销未保存的修改", "Reverted unsaved changes"),
+            );
             return;
         }
         if let Some(details) = tab.details.as_mut() {
@@ -957,36 +1148,61 @@ impl ExifStudioApp {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    widgets::pill(ui, "批量工作台", p.ice);
+                    widgets::pill(ui, i18n::tr("批量工作台", "Batch Workbench"), p.ice);
                     ui.label(
-                        RichText::new(format!("已选择 {total_count} 个文件"))
-                            .size(19.0)
-                            .strong()
-                            .color(p.text),
+                        RichText::new(if i18n::is_en() {
+                            format!("{total_count} files selected")
+                        } else {
+                            format!("已选择 {total_count} 个文件")
+                        })
+                        .size(19.0)
+                        .strong()
+                        .color(p.text),
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "{} · 其中 {writable_count} 张支持写入 EXIF",
-                            format_bytes(total_bytes)
-                        ))
+                        RichText::new(if i18n::is_en() {
+                            format!(
+                                "{} · {writable_count} EXIF-writable",
+                                format_bytes(total_bytes)
+                            )
+                        } else {
+                            format!(
+                                "{} · 其中 {writable_count} 张支持写入 EXIF",
+                                format_bytes(total_bytes)
+                            )
+                        })
                         .size(11.5)
                         .color(p.coffee),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        if widgets::btn_secondary(ui, "退出多选").clicked() {
+                        if widgets::btn_secondary(ui, i18n::tr("退出多选", "Exit Multi-select"))
+                            .clicked()
+                        {
                             clear_multi = true;
                         }
-                        if widgets::btn_tinted(ui, &format!("删除所选 ({total_count})"), p.red)
-                            .hover_tip("弹出二次确认：可移至系统回收站或彻底永久删除")
-                            .clicked()
+                        if widgets::btn_tinted(
+                            ui,
+                            &if i18n::is_en() {
+                                format!("Delete ({total_count})")
+                            } else {
+                                format!("删除所选 ({total_count})")
+                            },
+                            p.red,
+                        )
+                        .hover_tip(i18n::tr(
+                            "弹出二次确认：可移至系统回收站或彻底永久删除",
+                            "Confirm before moving to Trash or deleting permanently",
+                        ))
+                        .clicked()
                         {
                             request_delete = true;
                         }
-                        if widgets::btn_ghost(ui, "取消星标").clicked() {
+                        if widgets::btn_ghost(ui, i18n::tr("取消星标", "Unstar")).clicked() {
                             star_all = Some(false);
                         }
-                        if widgets::btn_ghost(ui, "★ 批量星标").clicked() {
+                        if widgets::btn_ghost(ui, i18n::tr("★ 批量星标", "★ Star All")).clicked()
+                        {
                             star_all = Some(true);
                         }
                     });
@@ -998,20 +1214,31 @@ impl ExifStudioApp {
                 widgets::card(ui, |ui| {
                     widgets::section_header(
                         ui,
-                        "导出元数据清单",
-                        "用于归档、交付核验或外部脚本处理",
+                        i18n::tr("导出元数据清单", "Export Metadata Manifest"),
+                        i18n::tr(
+                            "用于归档、交付核验或外部脚本处理",
+                            "For archiving, delivery verification, or external scripts",
+                        ),
                     );
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.checkbox(
                             &mut include_sha256,
-                            RichText::new("附带每个文件的 SHA-256 校验值").size(12.0),
+                            RichText::new(i18n::tr(
+                                "附带每个文件的 SHA-256 校验值",
+                                "Include SHA-256 checksum per file",
+                            ))
+                            .size(12.0),
                         );
                         ui.add_space(8.0);
-                        if widgets::btn_tinted(ui, "导出 CSV 清单", p.teal).clicked() {
+                        if widgets::btn_tinted(ui, i18n::tr("导出 CSV 清单", "Export CSV"), p.teal)
+                            .clicked()
+                        {
                             export_csv = true;
                         }
-                        if widgets::btn_secondary(ui, "导出 JSON 清单").clicked() {
+                        if widgets::btn_secondary(ui, i18n::tr("导出 JSON 清单", "Export JSON"))
+                            .clicked()
+                        {
                             export_json = true;
                         }
                     });
@@ -1023,50 +1250,64 @@ impl ExifStudioApp {
                 widgets::card(ui, |ui| {
                     widgets::section_header(
                         ui,
-                        "批量写入 EXIF",
-                        "仅修改勾选的字段，未勾选字段在每张照片中保持原样",
+                        i18n::tr("批量写入 EXIF", "Batch Edit EXIF"),
+                        i18n::tr(
+                            "仅修改勾选的字段，未勾选字段在每张照片中保持原样",
+                            "Only checked fields are updated; unchecked tags stay untouched",
+                        ),
                     );
                     if writable_count == 0 {
-                        widgets::empty_hint(ui, "当前选中文件中没有支持写入 EXIF 的图片");
+                        widgets::empty_hint(
+                            ui,
+                            i18n::tr(
+                                "当前选中文件中没有支持写入 EXIF 的图片",
+                                "No EXIF-writable photos in the current selection",
+                            ),
+                        );
                         return;
                     }
                     let draft = &mut tab.batch_draft;
 
-                    ui.label(RichText::new("署名与描述").size(11.5).strong().color(p.coffee));
+                    ui.label(
+                        RichText::new(i18n::tr("署名与描述", "Credits & Description"))
+                            .size(11.5)
+                            .strong()
+                            .color(p.coffee),
+                    );
                     ui.add_space(4.0);
                     batch_text_row(
                         ui,
                         &mut draft.apply_artist,
-                        "作者",
-                        "留空表示清除作者字段",
+                        i18n::tr("作者", "Artist"),
+                        i18n::tr("留空表示清除作者字段", "Leave empty to clear Artist"),
                         &mut draft.artist,
                     );
                     batch_text_row(
                         ui,
                         &mut draft.apply_copyright,
-                        "版权",
-                        "例如 © 2026 for404cat",
+                        i18n::tr("版权", "Copyright"),
+                        i18n::tr("例如 © 2026 for404cat", "e.g. © 2026 Author"),
                         &mut draft.copyright,
                     );
                     batch_text_row(
                         ui,
                         &mut draft.apply_description,
-                        "图像描述",
-                        "留空表示清除描述",
+                        i18n::tr("图像描述", "Description"),
+                        i18n::tr("留空表示清除描述", "Leave empty to clear Description"),
                         &mut draft.description,
                     );
                     batch_text_row(
                         ui,
                         &mut draft.apply_software,
-                        "处理软件",
-                        "留空表示清除软件字段",
+                        i18n::tr("处理软件", "Software"),
+                        i18n::tr("留空表示清除软件字段", "Leave empty to clear Software"),
                         &mut draft.software,
                     );
                     batch_text_row(
                         ui,
                         &mut draft.apply_user_comment,
-                        "用户备注",
-                        "写入 UserComment",
+                        i18n::tr("用户备注", "Comment"),
+                        i18n::tr("写入 UserComment", "Writes to UserComment"),
                         &mut draft.user_comment,
                     );
 
@@ -1075,7 +1316,7 @@ impl ExifStudioApp {
                     ui.add_space(8.0);
 
                     ui.label(
-                        RichText::new("相机、镜头与焦段")
+                        RichText::new(i18n::tr("相机、镜头与焦段", "Camera, Lens & Optics"))
                             .size(11.5)
                             .strong()
                             .color(p.coffee),
@@ -1085,43 +1326,43 @@ impl ExifStudioApp {
                         batch_text_row(
                             &mut columns[0],
                             &mut draft.apply_make,
-                            "相机品牌",
-                            "例如 SONY / Canon / Panasonic",
+                            i18n::tr("相机品牌", "Make"),
+                            i18n::tr("例如 SONY / Canon / Panasonic", "e.g. SONY / Canon / Panasonic"),
                             &mut draft.make,
                         );
                         batch_text_row(
                             &mut columns[1],
                             &mut draft.apply_model,
-                            "相机型号",
-                            "例如 ILCE-7M4 / DC-S1",
+                            i18n::tr("相机型号", "Model"),
+                            i18n::tr("例如 ILCE-7M4 / DC-S1", "e.g. ILCE-7M4 / EOS R5"),
                             &mut draft.model,
                         );
                         batch_text_row(
                             &mut columns[0],
                             &mut draft.apply_lens_make,
-                            "镜头品牌",
-                            "例如 SIGMA / FE / LUMIX",
+                            i18n::tr("镜头品牌", "Lens Make"),
+                            i18n::tr("例如 SIGMA / FE / LUMIX", "e.g. SIGMA / SONY / LUMIX"),
                             &mut draft.lens_make,
                         );
                         batch_text_row(
                             &mut columns[1],
                             &mut draft.apply_lens_model,
-                            "镜头型号",
-                            "例如 FE 35mm F1.4 GM",
+                            i18n::tr("镜头型号", "Lens Model"),
+                            i18n::tr("例如 FE 35mm F1.4 GM", "e.g. FE 35mm F1.4 GM"),
                             &mut draft.lens_model,
                         );
                         batch_text_row(
                             &mut columns[0],
                             &mut draft.apply_focal_length,
-                            "焦距 (mm)",
-                            "例如 35 或 85",
+                            i18n::tr("焦距 (mm)", "Focal (mm)"),
+                            i18n::tr("例如 35 或 85", "e.g. 35 or 85"),
                             &mut draft.focal_length,
                         );
                         batch_text_row(
                             &mut columns[1],
                             &mut draft.apply_focal_length_35mm,
-                            "35mm 等效",
-                            "整数，例如 50",
+                            i18n::tr("35mm 等效", "35mm Equiv"),
+                            i18n::tr("整数，例如 50", "Integer, e.g. 50"),
                             &mut draft.focal_length_35mm,
                         );
                     });
@@ -1129,13 +1370,14 @@ impl ExifStudioApp {
                     // 拍摄时间（支持固定时间写入，或 ±天/时/分/秒 相对偏移校时）
                     ui.horizontal_wrapped(|ui| {
                         ui.allocate_ui_with_layout(
-                            Vec2::new(104.0, 24.0),
+                            Vec2::new(112.0, 24.0),
                             Layout::left_to_right(Align::Center),
                             |ui| {
                                 if ui
                                     .checkbox(
                                         &mut draft.apply_date_time,
-                                        RichText::new("固定拍摄时间").size(12.0),
+                                        RichText::new(i18n::tr("固定拍摄时间", "Set Date Taken"))
+                                            .size(12.0),
                                     )
                                     .changed()
                                     && draft.apply_date_time
@@ -1156,7 +1398,9 @@ impl ExifStudioApp {
                                 .hint_text("+08:00")
                                 .desired_width(72.0),
                         );
-                        if draft.apply_date_time && widgets::btn_ghost(ui, "填入当前时间").clicked() {
+                        if draft.apply_date_time
+                            && widgets::btn_ghost(ui, i18n::tr("填入当前时间", "Set Now")).clicked()
+                        {
                             let now = chrono::Local::now();
                             draft.date_time_original =
                                 now.format("%Y:%m:%d %H:%M:%S").to_string();
@@ -1167,13 +1411,14 @@ impl ExifStudioApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
                         ui.allocate_ui_with_layout(
-                            Vec2::new(104.0, 24.0),
+                            Vec2::new(112.0, 24.0),
                             Layout::left_to_right(Align::Center),
                             |ui| {
                                 if ui
                                     .checkbox(
                                         &mut draft.apply_time_shift,
-                                        RichText::new("时间批量偏移").size(12.0),
+                                        RichText::new(i18n::tr("时间批量偏移", "Shift Time"))
+                                            .size(12.0),
                                     )
                                     .changed()
                                     && draft.apply_time_shift
@@ -1186,30 +1431,33 @@ impl ExifStudioApp {
                             draft.apply_time_shift,
                             egui::DragValue::new(&mut draft.shift_days)
                                 .range(-3650..=3650)
-                                .suffix(" 天"),
+                                .suffix(i18n::tr(" 天", " d")),
                         );
                         ui.add_enabled(
                             draft.apply_time_shift,
                             egui::DragValue::new(&mut draft.shift_hours)
                                 .range(-23..=23)
-                                .suffix(" 时"),
+                                .suffix(i18n::tr(" 时", " h")),
                         );
                         ui.add_enabled(
                             draft.apply_time_shift,
                             egui::DragValue::new(&mut draft.shift_minutes)
                                 .range(-59..=59)
-                                .suffix(" 分"),
+                                .suffix(i18n::tr(" 分", " m")),
                         );
                         ui.add_enabled(
                             draft.apply_time_shift,
                             egui::DragValue::new(&mut draft.shift_seconds)
                                 .range(-59..=59)
-                                .suffix(" 秒"),
+                                .suffix(i18n::tr(" 秒", " s")),
                         );
                         ui.label(
-                            RichText::new("修正时区或双机时间差，保留连拍间隔")
-                                .size(10.5)
-                                .color(p.coffee),
+                            RichText::new(i18n::tr(
+                                "修正时区或双机时间差，保留连拍间隔",
+                                "Fix timezone or multi-camera clock drift while preserving burst intervals",
+                            ))
+                            .size(10.5)
+                            .color(p.coffee),
                         );
                     });
 
@@ -1222,10 +1470,13 @@ impl ExifStudioApp {
                         if ui
                             .checkbox(
                                 &mut draft.apply_gps,
-                                RichText::new("批量写入 GPS 位置（经纬度 / 海拔）")
-                                    .size(12.0)
-                                    .strong()
-                                    .color(p.ice),
+                                RichText::new(i18n::tr(
+                                    "批量写入 GPS 位置（经纬度 / 海拔）",
+                                    "Set GPS Coordinates (Lat / Lon / Altitude)",
+                                ))
+                                .size(12.0)
+                                .strong()
+                                .color(p.ice),
                             )
                             .changed()
                             && draft.apply_gps
@@ -1233,9 +1484,16 @@ impl ExifStudioApp {
                             draft.clear_gps = false;
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if widgets::btn_tinted(ui, "大地图选点", p.ice)
-                                .hover_tip("打开全屏开源地图，搜索地名并点选坐标批量写入")
-                                .clicked()
+                            if widgets::btn_tinted(
+                                ui,
+                                i18n::tr("大地图选点", "Open Map Picker"),
+                                p.ice,
+                            )
+                            .hover_tip(i18n::tr(
+                                "打开全屏开源地图，搜索地名并点选坐标批量写入",
+                                "Open full-screen map to search and pick GPS coordinates",
+                            ))
+                            .clicked()
                             {
                                 open_batch_map = true;
                             }
@@ -1246,21 +1504,21 @@ impl ExifStudioApp {
                         ui.columns(3, |columns| {
                             labeled_field(
                                 &mut columns[0],
-                                "纬度",
+                                i18n::tr("纬度", "Latitude"),
                                 true,
                                 "31.2304",
                                 &mut draft.gps_latitude,
                             );
                             labeled_field(
                                 &mut columns[1],
-                                "经度",
+                                i18n::tr("经度", "Longitude"),
                                 true,
                                 "121.4737",
                                 &mut draft.gps_longitude,
                             );
                             labeled_field(
                                 &mut columns[2],
-                                "海拔 (m)",
+                                i18n::tr("海拔 (m)", "Altitude (m)"),
                                 true,
                                 "12.5",
                                 &mut draft.gps_altitude,
@@ -1301,9 +1559,12 @@ impl ExifStudioApp {
                     if ui
                         .checkbox(
                             &mut draft.clear_gps,
-                            RichText::new("批量清除所有选中照片的 GPS 经纬度与海拔（隐私脱敏）")
-                                .size(12.0)
-                                .color(p.amber),
+                            RichText::new(i18n::tr(
+                                "批量清除所有选中照片的 GPS 经纬度与海拔（隐私脱敏）",
+                                "Strip GPS coordinates & altitude from all selected photos",
+                            ))
+                            .size(12.0)
+                            .color(p.amber),
                         )
                         .changed()
                         && draft.clear_gps
@@ -1313,7 +1574,14 @@ impl ExifStudioApp {
 
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut backup, RichText::new("写入前创建 .bak 备份").size(11.5));
+                        ui.checkbox(
+                            &mut backup,
+                            RichText::new(i18n::tr(
+                                "写入前创建 .bak 备份",
+                                "Create .bak backup before writing",
+                            ))
+                            .size(11.5),
+                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             if ui
@@ -1321,20 +1589,37 @@ impl ExifStudioApp {
                                     draft.has_any_change(),
                                     widgets::button_primary_widget(
                                         ui,
-                                        &format!("应用到 {writable_count} 张图片"),
+                                        &if i18n::is_en() {
+                                            format!("Apply to {writable_count} Photos")
+                                        } else {
+                                            format!("应用到 {writable_count} 张图片")
+                                        },
                                     ),
                                 )
                                 .clicked()
                             {
                                 apply_batch = true;
                             }
-                            if widgets::btn_tinted(ui, "一键全量隐私脱敏", p.amber)
-                                .hover_tip("清空 GPS、相机型号、镜头、作者与备注（保留像素与拍摄方向）")
-                                .clicked()
+                            if widgets::btn_tinted(
+                                ui,
+                                i18n::tr("一键全量隐私脱敏", "Scrub All Privacy"),
+                                p.amber,
+                            )
+                            .hover_tip(i18n::tr(
+                                "清空 GPS、相机型号、镜头、作者与备注（保留像素与拍摄方向）",
+                                "Clear GPS, camera, lens, artist, and comments while preserving pixels & orientation",
+                            ))
+                            .clicked()
                             {
                                 quick_strip_privacy = true;
                             }
-                            if widgets::btn_tinted(ui, "一键仅清除 GPS", p.teal).clicked() {
+                            if widgets::btn_tinted(
+                                ui,
+                                i18n::tr("一键仅清除 GPS", "Strip GPS Only"),
+                                p.teal,
+                            )
+                            .clicked()
+                            {
                                 quick_strip_gps = true;
                             }
                         });
@@ -1348,16 +1633,23 @@ impl ExifStudioApp {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.label(
-                                RichText::new("批量删除文件")
+                                RichText::new(i18n::tr("批量删除文件", "Batch Delete Files"))
                                     .size(14.0)
                                     .strong()
                                     .color(p.red),
                             );
                             ui.label(
-                                RichText::new(format!(
-                                    "共 {total_count} 个文件（{}），点击右侧按钮后需二次确认（默认移至系统回收站）。",
-                                    format_bytes(total_bytes)
-                                ))
+                                RichText::new(if i18n::is_en() {
+                                    format!(
+                                        "{total_count} files ({}) — asks for confirmation first (defaults to Trash).",
+                                        format_bytes(total_bytes)
+                                    )
+                                } else {
+                                    format!(
+                                        "共 {total_count} 个文件（{}），点击右侧按钮后需二次确认（默认移至系统回收站）。",
+                                        format_bytes(total_bytes)
+                                    )
+                                })
                                 .size(11.0)
                                 .color(p.muted),
                             );
@@ -1365,7 +1657,11 @@ impl ExifStudioApp {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if widgets::btn_danger(
                                 ui,
-                                &format!("全部删除所选 ({total_count})"),
+                                &if i18n::is_en() {
+                                    format!("Delete All Selected ({total_count})")
+                                } else {
+                                    format!("全部删除所选 ({total_count})")
+                                },
                             )
                             .clicked()
                             {
@@ -1381,8 +1677,12 @@ impl ExifStudioApp {
                 widgets::card(ui, |ui| {
                     widgets::section_header(
                         ui,
-                        "已选文件列表",
-                        &format!("显示前 {} / {total_count} 项", total_count.min(40)),
+                        i18n::tr("已选文件列表", "Selected Files"),
+                        &if i18n::is_en() {
+                            format!("Showing first {} / {total_count}", total_count.min(40))
+                        } else {
+                            format!("显示前 {} / {total_count} 项", total_count.min(40))
+                        },
                     );
                     for entry in selected_entries.iter().take(40) {
                         ui.horizontal(|ui| {
@@ -1427,7 +1727,11 @@ impl ExifStudioApp {
                 tab_id: tab.id,
                 paths: selected_paths.clone(),
                 total_bytes,
-                title: format!("确认删除所选的 {total_count} 个文件"),
+                title: if i18n::is_en() {
+                    format!("Delete {total_count} Selected Files")
+                } else {
+                    format!("确认删除所选的 {total_count} 个文件")
+                },
                 confirm_permanent: false,
             });
         }
@@ -1448,7 +1752,13 @@ impl ExifStudioApp {
             tab.favorites_dirty = true;
             self.set_toast(
                 ToastKind::Success,
-                if mark {
+                if i18n::is_en() {
+                    if mark {
+                        format!("Starred {total_count} files")
+                    } else {
+                        format!("Unstarred {total_count} files")
+                    }
+                } else if mark {
                     format!("已为 {total_count} 个文件设为星标")
                 } else {
                     format!("已取消 {total_count} 个文件的星标")
@@ -1459,7 +1769,7 @@ impl ExifStudioApp {
             let ext = if export_csv { "csv" } else { "json" };
             let default_name = format!("exif-manifest.{ext}");
             if let Some(output) = rfd::FileDialog::new()
-                .set_title("保存元数据清单")
+                .set_title(i18n::tr("保存元数据清单", "Save Metadata Manifest"))
                 .set_file_name(&default_name)
                 .save_file()
             {
@@ -1472,7 +1782,11 @@ impl ExifStudioApp {
                 match res {
                     Ok(count) => self.set_toast(
                         ToastKind::Success,
-                        format!("已导出 {count} 条清单到 {}", output.display()),
+                        if i18n::is_en() {
+                            format!("Exported {count} records to {}", output.display())
+                        } else {
+                            format!("已导出 {count} 条清单到 {}", output.display())
+                        },
                     ),
                     Err(err) => self.set_toast(ToastKind::Error, err),
                 }
@@ -1604,15 +1918,25 @@ impl ExifStudioApp {
         if fail_count == 0 {
             self.set_toast(
                 ToastKind::Success,
-                format!("多线程批量写入完成：已更新 {ok_count} 张图片（{elapsed:.2}s）"),
+                if i18n::is_en() {
+                    format!("Updated {ok_count} photos in parallel ({elapsed:.2}s)")
+                } else {
+                    format!("多线程批量写入完成：已更新 {ok_count} 张图片（{elapsed:.2}s）")
+                },
             );
         } else {
             let detail = last_error.unwrap_or_default();
             self.set_toast(
                 ToastKind::Error,
-                format!(
-                    "批量写入完成：成功 {ok_count}，失败 {fail_count}（{elapsed:.2}s · {detail}）"
-                ),
+                if i18n::is_en() {
+                    format!(
+                        "Batch write finished: {ok_count} succeeded, {fail_count} failed ({elapsed:.2}s · {detail})"
+                    )
+                } else {
+                    format!(
+                        "批量写入完成：成功 {ok_count}，失败 {fail_count}（{elapsed:.2}s · {detail}）"
+                    )
+                },
             );
         }
     }

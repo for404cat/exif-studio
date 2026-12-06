@@ -3,6 +3,7 @@ use eframe::egui::{
     ScrollArea, Sense, Stroke, Ui, Vec2,
 };
 
+use crate::i18n;
 use crate::model::format_bytes;
 use crate::settings::ThemeMode;
 use crate::widgets;
@@ -21,6 +22,7 @@ impl ExifStudioApp {
         let mut open_folder = false;
         let mut open_settings = false;
         let mut toggle_theme = false;
+        let mut toggle_lang = false;
         let mut next_view = None;
 
         egui::Panel::top("app-top-bar")
@@ -79,9 +81,12 @@ impl ExifStudioApp {
                     );
                     if ui.available_width() > 650.0 {
                         ui.label(
-                            RichText::new("白露影像台 · 本地元数据工作台")
-                                .size(11.0)
-                                .color(p.coffee),
+                            RichText::new(i18n::tr(
+                                "白露影像台 · 本地元数据工作台",
+                                "Local Metadata Workbench",
+                            ))
+                            .size(11.0)
+                            .color(p.coffee),
                         );
                     }
 
@@ -90,7 +95,7 @@ impl ExifStudioApp {
                         let open_btn = ui
                             .add(
                                 Button::new(
-                                    RichText::new("+ 打开文件夹")
+                                    RichText::new(i18n::tr("+ 打开文件夹", "+ Open Folder"))
                                         .size(12.5)
                                         .strong()
                                         .color(p.on_accent),
@@ -100,18 +105,39 @@ impl ExifStudioApp {
                                 .corner_radius(8)
                                 .min_size(Vec2::new(0.0, 30.0)),
                             )
-                            .hover_tip("打开一个或多个文件夹 (Ctrl+O)");
+                            .hover_tip(i18n::tr(
+                                "打开一个或多个文件夹 (Ctrl+O)",
+                                "Open one or more folders (Ctrl+O)",
+                            ));
                         if open_btn.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
                         if open_btn.clicked() {
                             open_folder = true;
                         }
-                        if top_bar_action_button(ui, "设置", self.show_settings).clicked() {
+                        if top_bar_action_button(
+                            ui,
+                            i18n::tr("设置", "Settings"),
+                            self.show_settings,
+                        )
+                        .clicked()
+                        {
                             open_settings = true;
                         }
+                        if top_bar_action_button(ui, self.settings.language.short_label(), false)
+                            .hover_tip(i18n::tr(
+                                "切换界面语言（中文 / English）",
+                                "Switch interface language (English / 简体中文)",
+                            ))
+                            .clicked()
+                        {
+                            toggle_lang = true;
+                        }
                         if theme_toggle_button(ui, self.settings.theme)
-                            .hover_tip("切换浅色「晨露」/ 深色「夜露」主题")
+                            .hover_tip(i18n::tr(
+                                "切换浅色「晨露」/ 深色「夜露」主题",
+                                "Toggle Morning Dew (Light) / Night Dew (Dark) theme",
+                            ))
                             .clicked()
                         {
                             toggle_theme = true;
@@ -131,6 +157,17 @@ impl ExifStudioApp {
             self.settings_draft.theme = self.settings.theme;
             self.settings.save();
             widgets::apply_theme(root.ctx(), self.settings.theme);
+            root.ctx().request_repaint();
+        }
+        if toggle_lang {
+            let next_lang = self.settings.language.toggle();
+            self.settings.language = next_lang;
+            self.settings_draft.language = next_lang;
+            i18n::set(next_lang);
+            self.settings.save();
+            root.ctx().send_viewport_cmd(egui::ViewportCommand::Title(
+                next_lang.window_title().to_string(),
+            ));
             root.ctx().request_repaint();
         }
         if open_folder {
@@ -192,7 +229,7 @@ impl ExifStudioApp {
                                         .frame(false)
                                         .min_size(Vec2::new(26.0, 26.0)),
                                 )
-                                .hover_tip("打开另一个文件夹");
+                                .hover_tip(i18n::tr("打开另一个文件夹", "Open another folder"));
                             if add_btn.hovered() {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
@@ -201,9 +238,12 @@ impl ExifStudioApp {
                             }
                             if self.tabs.is_empty() {
                                 ui.label(
-                                    RichText::new("每个文件夹独立标签页 · 可直接拖入文件夹或图片")
-                                        .size(11.0)
-                                        .color(p.coffee),
+                                    RichText::new(i18n::tr(
+                                        "每个文件夹独立标签页 · 可直接拖入文件夹或图片",
+                                        "One tab per folder · Drag and drop folders or photos anywhere",
+                                    ))
+                                    .size(11.0)
+                                    .color(p.coffee),
                                 );
                             }
                         });
@@ -229,9 +269,15 @@ impl ExifStudioApp {
             if tab.scanning {
                 scanning = true;
                 left = if tab.scan_queued {
-                    "排队等待扫描…".to_string()
+                    i18n::tr("排队等待扫描…", "Queued for scan…").to_string()
                 } else if tab.scan_total == 0 {
-                    format!("正在发现文件… 已找到 {} 个", tab.scan_discovered)
+                    if i18n::is_en() {
+                        format!("Discovering files… {} found", tab.scan_discovered)
+                    } else {
+                        format!("正在发现文件… 已找到 {} 个", tab.scan_discovered)
+                    }
+                } else if i18n::is_en() {
+                    format!("Scanning {} / {}", tab.scan_done, tab.scan_total)
                 } else {
                     format!("正在扫描 {} / {}", tab.scan_done, tab.scan_total)
                 };
@@ -239,32 +285,60 @@ impl ExifStudioApp {
                 let images = tab.image_count;
                 let videos = tab.entries.len().saturating_sub(images);
                 let sel_note = if tab.selected_set.len() >= 2 {
-                    format!("  ·  已选 {} 项", tab.selected_set.len())
+                    if i18n::is_en() {
+                        format!("  ·  {} selected", tab.selected_set.len())
+                    } else {
+                        format!("  ·  已选 {} 项", tab.selected_set.len())
+                    }
                 } else {
                     String::new()
                 };
-                left = format!(
-                    "{} 个文件（图 {images} / 视 {videos}） ·  {}{sel_note}",
-                    tab.entries.len(),
-                    format_bytes(tab.total_bytes),
-                );
+                left = if i18n::is_en() {
+                    format!(
+                        "{} files ({images} photos / {videos} videos)  ·  {}{sel_note}",
+                        tab.entries.len(),
+                        format_bytes(tab.total_bytes),
+                    )
+                } else {
+                    format!(
+                        "{} 个文件（图 {images} / 视 {videos}） ·  {}{sel_note}",
+                        tab.entries.len(),
+                        format_bytes(tab.total_bytes),
+                    )
+                };
             }
             if tab.view == ViewTab::Browse && tab.selected_set.len() <= 1 {
                 if let Some(entry) = tab.selected_entry() {
                     right_parts.push(widgets::truncate(&entry.name, 46));
                 }
-                right_parts.push("Space 大图 · Ctrl/Shift 多选".to_string());
+                right_parts.push(
+                    i18n::tr(
+                        "Space 大图 · Ctrl/Shift 多选",
+                        "Space Lightbox · Ctrl/Shift Multi-select",
+                    )
+                    .to_string(),
+                );
             } else if tab.view == ViewTab::Duplicates && tab.duplicate_compare.is_some() {
-                right_parts.push("←/→ 切换候选图 · [/] 切组 · 滚轮同步缩放 · Esc 返回".to_string());
+                right_parts.push(
+                    i18n::tr(
+                        "←/→ 切换候选图 · [/] 切组 · 滚轮同步缩放 · Esc 返回",
+                        "←/→ Candidate · [/] Group · Wheel Sync Zoom · Esc Back",
+                    )
+                    .to_string(),
+                );
             }
         } else {
-            left = "就绪 · 打开文件夹或拖入媒体文件开始".to_string();
+            left = i18n::tr(
+                "就绪 · 打开文件夹或拖入媒体文件开始",
+                "Ready · Open a folder or drop media files to begin",
+            )
+            .to_string();
         }
 
         if let Some(server) = &self.api_server {
             right_parts.push(format!("API 127.0.0.1:{}", server.port));
         } else if self.api_error.is_some() {
-            right_parts.push("API 未启动".to_string());
+            right_parts.push(i18n::tr("API 未启动", "API offline").to_string());
         }
         let right = right_parts.join("   ·   ");
 
@@ -318,16 +392,17 @@ impl ExifStudioApp {
 
                         ui.add_space(16.0);
                         ui.label(
-                            RichText::new("Lumina EXIF · 白露影像台")
+                            RichText::new(i18n::tr("Lumina EXIF · 白露影像台", "Lumina EXIF"))
                                 .size(22.0)
                                 .strong()
                                 .color(p.text),
                         );
                         ui.add_space(6.0);
                         ui.label(
-                            RichText::new(
+                            RichText::new(i18n::tr(
                                 "白露未晞，每一张照片都有据可查 — 不建库、不上传、直读本地与 SMB",
-                            )
+                                "Local-first photo & video metadata workbench — no catalog, no uploads, direct local & SMB access",
+                            ))
                             .size(12.5)
                             .color(p.muted),
                         );
@@ -335,15 +410,18 @@ impl ExifStudioApp {
                         if ui
                             .add(
                                 Button::new(
-                                    RichText::new("打开照片 / 视频文件夹")
-                                        .size(14.0)
-                                        .strong()
-                                        .color(p.on_accent),
+                                    RichText::new(i18n::tr(
+                                        "打开照片 / 视频文件夹",
+                                        "Open Photo / Video Folder",
+                                    ))
+                                    .size(14.0)
+                                    .strong()
+                                    .color(p.on_accent),
                                 )
                                 .fill(p.ice)
                                 .stroke(Stroke::NONE)
                                 .corner_radius(10)
-                                .min_size(Vec2::new(208.0, 40.0)),
+                                .min_size(Vec2::new(220.0, 40.0)),
                             )
                             .clicked()
                         {
@@ -351,20 +429,34 @@ impl ExifStudioApp {
                         }
                         ui.add_space(12.0);
                         ui.label(
-                            RichText::new("快捷键 Ctrl+O 打开 · 直接将文件夹或照片拖入窗口")
-                                .size(11.0)
-                                .color(p.coffee),
+                            RichText::new(i18n::tr(
+                                "快捷键 Ctrl+O 打开 · 直接将文件夹或照片拖入窗口",
+                                "Press Ctrl+O to open · Or drag and drop folders or photos here",
+                            ))
+                            .size(11.0)
+                            .color(p.coffee),
                         );
                         ui.add_space(18.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                            for tag in [
-                                "多线程批量 EXIF",
-                                "在线地图选点",
-                                "SHA-256 + DCT 查重",
-                                "1600px 高清对比",
-                                "隐私脱敏",
-                            ] {
+                            let tags = if i18n::is_en() {
+                                [
+                                    "Multi-threaded EXIF",
+                                    "Open-Map GPS",
+                                    "SHA-256 + DCT Dedupe",
+                                    "1600px HD Compare",
+                                    "Privacy Scrub",
+                                ]
+                            } else {
+                                [
+                                    "多线程批量 EXIF",
+                                    "在线地图选点",
+                                    "SHA-256 + DCT 查重",
+                                    "1600px 高清对比",
+                                    "隐私脱敏",
+                                ]
+                            };
+                            for tag in tags {
                                 widgets::pill(ui, tag, p.coffee);
                             }
                         });
@@ -381,19 +473,19 @@ impl ExifStudioApp {
 
 fn view_switch(ui: &mut Ui, current: ViewTab) -> Option<ViewTab> {
     let p = widgets::palette(ui);
-    const ITEMS: [(&str, ViewTab); 3] = [
-        ("浏览", ViewTab::Browse),
-        ("统计", ViewTab::Stats),
-        ("查重", ViewTab::Duplicates),
+    let items: [(&str, ViewTab); 3] = [
+        (i18n::tr("浏览", "Browse"), ViewTab::Browse),
+        (i18n::tr("统计", "Stats"), ViewTab::Stats),
+        (i18n::tr("查重", "Duplicates"), ViewTab::Duplicates),
     ];
-    let segment = 64.0;
+    let segment = if i18n::is_en() { 82.0 } else { 64.0 };
     let height = 30.0;
     let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(segment * ITEMS.len() as f32 + 6.0, height),
+        Vec2::new(segment * items.len() as f32 + 6.0, height),
         Sense::hover(),
     );
-    let mut responses = Vec::with_capacity(ITEMS.len());
-    for (index, (label, _)) in ITEMS.iter().enumerate() {
+    let mut responses = Vec::with_capacity(items.len());
+    for (index, (label, _)) in items.iter().enumerate() {
         let segment_rect = Rect::from_min_size(
             egui::Pos2::new(rect.left() + 3.0 + index as f32 * segment, rect.top() + 3.0),
             Vec2::new(segment, height - 6.0),
@@ -406,7 +498,7 @@ fn view_switch(ui: &mut Ui, current: ViewTab) -> Option<ViewTab> {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *label));
         responses.push(response);
     }
-    let selected = ITEMS
+    let selected = items
         .iter()
         .position(|(_, view)| *view == current)
         .unwrap_or(0);
@@ -437,7 +529,7 @@ fn view_switch(ui: &mut Ui, current: ViewTab) -> Option<ViewTab> {
     );
 
     let hovered = responses.iter().position(|response| response.hovered());
-    for (index, (label, _)) in ITEMS.iter().enumerate() {
+    for (index, (label, _)) in items.iter().enumerate() {
         let center = egui::Pos2::new(
             rect.left() + 3.0 + index as f32 * segment + segment / 2.0,
             rect.center().y,
@@ -461,7 +553,7 @@ fn view_switch(ui: &mut Ui, current: ViewTab) -> Option<ViewTab> {
     }
     for (index, response) in responses.iter().enumerate() {
         if response.clicked() {
-            let next = ITEMS[index].1;
+            let next = items[index].1;
             if next != current {
                 return Some(next);
             }
@@ -504,10 +596,7 @@ fn top_bar_action_button(ui: &mut Ui, label: &str, active: bool) -> egui::Respon
 /// 自绘矢量太阳/新月图标的主题切换按钮（30px 固定高度，杜绝字体缺字豆腐块）。
 fn theme_toggle_button(ui: &mut Ui, mode: ThemeMode) -> egui::Response {
     let p = widgets::palette(ui);
-    let label = match mode {
-        ThemeMode::Light => "晨露",
-        ThemeMode::Dark => "夜露",
-    };
+    let label = mode.short_label();
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(72.0, 30.0), Sense::click());
     if ui.is_rect_visible(rect) {
         let fill = if resp.hovered() {
@@ -640,9 +729,9 @@ fn tab_chip(ui: &mut Ui, tab: &FolderTab, active: bool) -> (bool, bool) {
     }
 
     let status = if dirty {
-        " · 有未保存修改"
+        i18n::tr(" · 有未保存修改", " · Unsaved changes")
     } else if tab.scanning {
-        " · 正在扫描"
+        i18n::tr(" · 正在扫描", " · Scanning")
     } else {
         ""
     };

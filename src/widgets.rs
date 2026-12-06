@@ -5,6 +5,7 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, Vec2,
 };
 
+use crate::i18n;
 use crate::settings::ThemeMode;
 
 /// 「白露未晞」设计色板：白毛霜白 × 左瞳冰蓝 × 右瞳暖珀 × 咖啡灰过渡。
@@ -284,14 +285,18 @@ pub fn collapsible_header(ui: &mut Ui, title: &str, hint: &str, collapsed: bool)
         ui.painter().text(
             rect.right_center() - Vec2::new(6.0, 0.0),
             Align2::RIGHT_CENTER,
-            if collapsed { "展开" } else { "收起" },
+            if collapsed {
+                i18n::tr("展开", "Expand")
+            } else {
+                i18n::tr("收起", "Collapse")
+            },
             FontId::proportional(11.0),
             if response.hovered() { p.ice } else { p.muted },
         );
     }
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text("点击展开或收起")
+        .on_hover_text(i18n::tr("点击展开或收起", "Click to expand or collapse"))
         .clicked()
 }
 
@@ -550,7 +555,7 @@ pub fn metric_tile(ui: &mut Ui, title: &str, value: &str, sub: &str, accent: Col
 /// 横向分布条：圆润轨道 + 悬停微亮 + 右侧等宽对齐的数量与百分比双读数（绝不粘连轨道）。
 pub fn bar_rows(ui: &mut Ui, data: &[(String, usize)], color: Color32) {
     if data.is_empty() {
-        empty_hint(ui, "暂无可统计数据");
+        empty_hint(ui, i18n::tr("暂无可统计数据", "No data available"));
         return;
     }
     let p = palette(ui);
@@ -632,7 +637,11 @@ fn bar_row(
         p.text,
     );
     if response.hovered() {
-        response.on_hover_text(format!("{label}\n{value} 个文件（占比 {pct}%）"));
+        response.on_hover_text(if i18n::is_en() {
+            format!("{label}\n{value} files ({pct}%)")
+        } else {
+            format!("{label}\n{value} 个文件（占比 {pct}%）")
+        });
     }
 }
 
@@ -645,7 +654,7 @@ pub fn vertical_bars(
     height: f32,
 ) {
     if labels.is_empty() || values.is_empty() {
-        empty_hint(ui, "暂无时间数据");
+        empty_hint(ui, i18n::tr("暂无时间数据", "No timeline data"));
         return;
     }
     let p = palette(ui);
@@ -737,7 +746,11 @@ pub fn vertical_bars(
 
         if hovered {
             let pct = value as f64 * 100.0 / sum as f64;
-            resp.on_hover_text(format!("{label}\n{value} 个文件（{pct:.1}%）"));
+            resp.on_hover_text(if i18n::is_en() {
+                format!("{label}\n{value} files ({pct:.1}%)")
+            } else {
+                format!("{label}\n{value} 个文件（{pct:.1}%）")
+            });
         }
     }
 }
@@ -749,13 +762,26 @@ pub fn years_chart(ui: &mut Ui, years: &BTreeMap<i32, usize>, color: Color32) {
 }
 
 pub fn months_chart(ui: &mut Ui, months: &[usize; 12], color: Color32) {
-    let labels: Vec<String> = (1..=12).map(|m| format!("{m}月")).collect();
+    const MONTHS_EN: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let labels: Vec<String> = if i18n::is_en() {
+        MONTHS_EN.iter().map(|m| (*m).to_string()).collect()
+    } else {
+        (1..=12).map(|m| format!("{m}月")).collect()
+    };
     vertical_bars(ui, &labels, months, color, 126.0);
 }
 
 pub fn gps_scatter(ui: &mut Ui, points: &[(f64, f64)]) {
     if points.is_empty() {
-        empty_hint(ui, "这些文件中没有 GPS 位置信息");
+        empty_hint(
+            ui,
+            i18n::tr(
+                "这些文件中没有 GPS 位置信息",
+                "No GPS coordinates in this folder",
+            ),
+        );
         return;
     }
     let p = palette(ui);
@@ -798,14 +824,14 @@ pub fn gps_scatter(ui: &mut Ui, points: &[(f64, f64)]) {
     ui.painter().text(
         chart.left_bottom() + Vec2::new(4.0, 3.0),
         Align2::LEFT_TOP,
-        format!("纬度 {min_lat:.1}° – {max_lat:.1}°"),
+        format!("{} {min_lat:.1}° – {max_lat:.1}°", i18n::tr("纬度", "Lat")),
         FontId::monospace(9.5),
         p.coffee,
     );
     ui.painter().text(
         chart.right_bottom() + Vec2::new(-4.0, 3.0),
         Align2::RIGHT_TOP,
-        format!("经度 {min_lon:.1}° – {max_lon:.1}°"),
+        format!("{} {min_lon:.1}° – {max_lon:.1}°", i18n::tr("经度", "Lon")),
         FontId::monospace(9.5),
         p.coffee,
     );

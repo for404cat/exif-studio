@@ -6,6 +6,7 @@ use eframe::egui::{
     self, Align2, Button, Frame, Id, Label, Margin, Order, RichText, Sense, Stroke, TextEdit, Vec2,
 };
 
+use crate::i18n;
 use crate::model::format_bytes;
 use crate::platform;
 use crate::widgets;
@@ -74,13 +75,13 @@ impl ExifStudioApp {
         };
         let name = folder_title(&tab.folder);
         let action_label = match pending.action {
-            TabAction::Select(_) => "切换文件",
-            TabAction::Rescan => "重新扫描",
-            TabAction::Close => "关闭标签页",
+            TabAction::Select(_) => i18n::tr("切换文件", "switching files"),
+            TabAction::Rescan => i18n::tr("重新扫描", "rescanning"),
+            TabAction::Close => i18n::tr("关闭标签页", "closing this tab"),
         };
         let mut cancel = false;
         let mut discard = false;
-        egui::Window::new("未保存的修改")
+        egui::Window::new(i18n::tr("未保存的修改", "Unsaved Changes"))
             .id(Id::unique("unsaved-dialog"))
             .collapsible(false)
             .resizable(false)
@@ -90,25 +91,39 @@ impl ExifStudioApp {
             .show(ctx, |ui| {
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(format!("标签页「{name}」中有未保存的 EXIF 修改。"))
-                        .size(13.0)
-                        .color(p.text),
+                    RichText::new(if i18n::is_en() {
+                        format!("Tab \"{name}\" has unsaved EXIF edits.")
+                    } else {
+                        format!("标签页「{name}」中有未保存的 EXIF 修改。")
+                    })
+                    .size(13.0)
+                    .color(p.text),
                 );
                 ui.label(
-                    RichText::new(format!("继续{action_label}将丢失这些修改。"))
-                        .size(11.5)
-                        .color(p.muted),
+                    RichText::new(if i18n::is_en() {
+                        format!("Continuing with {action_label} will discard them.")
+                    } else {
+                        format!("继续{action_label}将丢失这些修改。")
+                    })
+                    .size(11.5)
+                    .color(p.muted),
                 );
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if ui.add(Button::new("取消").fill(p.surface_soft)).clicked() {
+                    if ui
+                        .add(Button::new(i18n::tr("取消", "Cancel")).fill(p.surface_soft))
+                        .clicked()
+                    {
                         cancel = true;
                     }
                     if ui
                         .add(
-                            Button::new(RichText::new("放弃修改并继续").color(p.on_accent))
-                                .fill(p.red)
-                                .stroke(Stroke::NONE),
+                            Button::new(
+                                RichText::new(i18n::tr("放弃修改并继续", "Discard & Continue"))
+                                    .color(p.on_accent),
+                            )
+                            .fill(p.red)
+                            .stroke(Stroke::NONE),
                         )
                         .clicked()
                     {
@@ -132,7 +147,7 @@ impl ExifStudioApp {
         let mut open = true;
         let mut cancel = false;
         let mut confirm = false;
-        egui::Window::new("用外部播放器打开")
+        egui::Window::new(i18n::tr("用外部播放器打开", "Open in External Player"))
             .id(Id::unique("external-open-dialog"))
             .order(Order::Foreground)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -143,10 +158,13 @@ impl ExifStudioApp {
             .show(ctx, |ui| {
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new("将在系统默认播放器中打开该视频")
-                        .size(13.5)
-                        .strong()
-                        .color(p.text),
+                    RichText::new(i18n::tr(
+                        "将在系统默认播放器中打开该视频",
+                        "This video will open in your system default player.",
+                    ))
+                    .size(13.5)
+                    .strong()
+                    .color(p.text),
                 );
                 ui.add_space(5.0);
                 ui.add(
@@ -162,7 +180,7 @@ impl ExifStudioApp {
                 ui.horizontal(|ui| {
                     if ui
                         .add(
-                            Button::new(RichText::new("打开").color(p.on_accent))
+                            Button::new(RichText::new(i18n::tr("打开", "Open")).color(p.on_accent))
                                 .fill(p.ice)
                                 .stroke(Stroke::NONE),
                         )
@@ -170,7 +188,10 @@ impl ExifStudioApp {
                     {
                         confirm = true;
                     }
-                    if ui.add(Button::new("取消").fill(p.surface_soft)).clicked() {
+                    if ui
+                        .add(Button::new(i18n::tr("取消", "Cancel")).fill(p.surface_soft))
+                        .clicked()
+                    {
                         cancel = true;
                     }
                 });
@@ -178,7 +199,10 @@ impl ExifStudioApp {
         if confirm {
             platform::open_file(&path);
             self.pending_open_video = None;
-            self.set_toast(ToastKind::Success, "已交给系统播放器打开");
+            self.set_toast(
+                ToastKind::Success,
+                i18n::tr("已交给系统播放器打开", "Opened in system player"),
+            );
         } else if cancel || !open {
             self.pending_open_video = None;
         }
@@ -206,11 +230,19 @@ impl ExifStudioApp {
             .show(ctx, |ui| {
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(format!(
-                        "确认删除已选择的 {} 个文件（共 {}）？",
-                        req.paths.len(),
-                        format_bytes(req.total_bytes)
-                    ))
+                    RichText::new(if i18n::is_en() {
+                        format!(
+                            "Delete {} selected files ({})?",
+                            req.paths.len(),
+                            format_bytes(req.total_bytes)
+                        )
+                    } else {
+                        format!(
+                            "确认删除已选择的 {} 个文件（共 {}）？",
+                            req.paths.len(),
+                            format_bytes(req.total_bytes)
+                        )
+                    })
                     .size(13.5)
                     .strong()
                     .color(p.text),
@@ -235,28 +267,38 @@ impl ExifStudioApp {
                         }
                         if req.paths.len() > 7 {
                             ui.label(
-                                RichText::new(format!("… 以及另外 {} 个文件", req.paths.len() - 7))
-                                    .size(10.5)
-                                    .color(p.coffee),
+                                RichText::new(if i18n::is_en() {
+                                    format!("… and {} more files", req.paths.len() - 7)
+                                } else {
+                                    format!("… 以及另外 {} 个文件", req.paths.len() - 7)
+                                })
+                                .size(10.5)
+                                .color(p.coffee),
                             );
                         }
                     });
                 ui.add_space(10.0);
                 ui.checkbox(
                     &mut req.confirm_permanent,
-                    RichText::new("我已知晓彻底删除不可恢复（启用右侧「永久删除」）")
-                        .size(11.0)
-                        .color(p.red),
+                    RichText::new(i18n::tr(
+                        "我已知晓彻底删除不可恢复（启用右侧「永久删除」）",
+                        "I understand permanent deletion cannot be undone (enables Delete Permanently)",
+                    ))
+                    .size(11.0)
+                    .color(p.red),
                 );
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     if ui
                         .add(
                             Button::new(
-                                RichText::new("移至系统回收站（推荐）")
-                                    .size(12.5)
-                                    .strong()
-                                    .color(p.on_accent),
+                                RichText::new(i18n::tr(
+                                    "移至系统回收站（推荐）",
+                                    "Move to Trash (Recommended)",
+                                ))
+                                .size(12.5)
+                                .strong()
+                                .color(p.on_accent),
                             )
                             .fill(p.ice)
                             .stroke(Stroke::NONE),
@@ -268,13 +310,15 @@ impl ExifStudioApp {
                     if ui
                         .add_enabled(
                             req.confirm_permanent,
-                            Button::new(RichText::new("彻底永久删除").size(12.0).color(
-                                if req.confirm_permanent {
-                                    p.on_accent
-                                } else {
-                                    p.muted
-                                },
-                            ))
+                            Button::new(
+                                RichText::new(i18n::tr("彻底永久删除", "Delete Permanently"))
+                                    .size(12.0)
+                                    .color(if req.confirm_permanent {
+                                        p.on_accent
+                                    } else {
+                                        p.muted
+                                    }),
+                            )
                             .fill(if req.confirm_permanent {
                                 p.red
                             } else {
@@ -286,7 +330,10 @@ impl ExifStudioApp {
                     {
                         do_permanent = true;
                     }
-                    if ui.add(Button::new("取消").fill(p.surface_soft)).clicked() {
+                    if ui
+                        .add(Button::new(i18n::tr("取消", "Cancel")).fill(p.surface_soft))
+                        .clicked()
+                    {
                         cancel = true;
                     }
                 });
@@ -321,24 +368,37 @@ impl ExifStudioApp {
                 }
             }
             let verb = if do_permanent {
-                "彻底删除"
+                i18n::tr("彻底删除", "Permanently deleted")
             } else {
-                "移入回收站"
+                i18n::tr("移入回收站", "Moved to Trash")
             };
             if failed.is_empty() {
                 self.set_toast(
                     ToastKind::Success,
-                    format!("已{verb} {} 个文件", deleted.len()),
+                    if i18n::is_en() {
+                        format!("{verb} {} files", deleted.len())
+                    } else {
+                        format!("已{verb} {} 个文件", deleted.len())
+                    },
                 );
             } else {
                 self.set_toast(
                     ToastKind::Error,
-                    format!(
-                        "{verb} {} 个，{} 个失败（{}）",
-                        deleted.len(),
-                        failed.len(),
-                        failed[0].1
-                    ),
+                    if i18n::is_en() {
+                        format!(
+                            "{verb} {}, {} failed ({})",
+                            deleted.len(),
+                            failed.len(),
+                            failed[0].1
+                        )
+                    } else {
+                        format!(
+                            "{verb} {} 个，{} 个失败（{}）",
+                            deleted.len(),
+                            failed.len(),
+                            failed[0].1
+                        )
+                    },
                 );
             }
         } else if cancel || !open {
@@ -369,11 +429,19 @@ impl ExifStudioApp {
             .show(ctx, |ui| {
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(format!(
-                        "即将把 {} 张照片（共 {}）移入隔离文件夹：",
-                        req.paths.len(),
-                        format_bytes(req.total_bytes)
-                    ))
+                    RichText::new(if i18n::is_en() {
+                        format!(
+                            "Move {} photos ({}) into quarantine folder:",
+                            req.paths.len(),
+                            format_bytes(req.total_bytes)
+                        )
+                    } else {
+                        format!(
+                            "即将把 {} 张照片（共 {}）移入隔离文件夹：",
+                            req.paths.len(),
+                            format_bytes(req.total_bytes)
+                        )
+                    })
                     .size(13.0)
                     .color(p.text),
                 );
@@ -381,9 +449,10 @@ impl ExifStudioApp {
                 widgets::pill(ui, &folder_name, p.amber);
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(
+                    RichText::new(i18n::tr(
                         "不会永久删除原文件，移出文件会保留原有相对目录结构，核对无误后再手动清理即可。",
-                    )
+                        "Originals are never permanently deleted. Relative subfolder layout is preserved for safe review.",
+                    ))
                     .size(11.0)
                     .color(p.muted),
                 );
@@ -407,9 +476,13 @@ impl ExifStudioApp {
                         }
                         if req.paths.len() > 6 {
                             ui.label(
-                                RichText::new(format!("… 以及另外 {} 张", req.paths.len() - 6))
-                                    .size(10.5)
-                                    .color(p.coffee),
+                                RichText::new(if i18n::is_en() {
+                                    format!("… and {} more", req.paths.len() - 6)
+                                } else {
+                                    format!("… 以及另外 {} 张", req.paths.len() - 6)
+                                })
+                                .size(10.5)
+                                .color(p.coffee),
                             );
                         }
                     });
@@ -418,7 +491,7 @@ impl ExifStudioApp {
                     if ui
                         .add(
                             Button::new(
-                                RichText::new("确认移入隔离区")
+                                RichText::new(i18n::tr("确认移入隔离区", "Move to Quarantine"))
                                     .size(12.5)
                                     .color(p.on_accent),
                             )
@@ -429,7 +502,10 @@ impl ExifStudioApp {
                     {
                         confirm = true;
                     }
-                    if ui.add(Button::new("取消").fill(p.surface_soft)).clicked() {
+                    if ui
+                        .add(Button::new(i18n::tr("取消", "Cancel")).fill(p.surface_soft))
+                        .clicked()
+                    {
                         cancel = true;
                     }
                 });
@@ -448,17 +524,30 @@ impl ExifStudioApp {
                 if failed.is_empty() {
                     self.set_toast(
                         ToastKind::Success,
-                        format!("已安全移出 {} 张照片到 {}", moved.len(), dest.display()),
+                        if i18n::is_en() {
+                            format!("Moved {} photos to {}", moved.len(), dest.display())
+                        } else {
+                            format!("已安全移出 {} 张照片到 {}", moved.len(), dest.display())
+                        },
                     );
                 } else {
                     self.set_toast(
                         ToastKind::Error,
-                        format!(
-                            "移出 {} 张，{} 张失败（{}）",
-                            moved.len(),
-                            failed.len(),
-                            failed[0].1
-                        ),
+                        if i18n::is_en() {
+                            format!(
+                                "Moved {}, {} failed ({})",
+                                moved.len(),
+                                failed.len(),
+                                failed[0].1
+                            )
+                        } else {
+                            format!(
+                                "移出 {} 张，{} 张失败（{}）",
+                                moved.len(),
+                                failed.len(),
+                                failed[0].1
+                            )
+                        },
                     );
                 }
             }
@@ -476,7 +565,7 @@ impl ExifStudioApp {
         let mut embed_clicked = false;
         let mut extract_clicked = false;
         let busy = dialog.busy;
-        egui::Window::new("隐写水印")
+        egui::Window::new(i18n::tr("隐写水印", "Invisible Watermark"))
             .id(Id::unique("watermark-dialog"))
             .order(Order::Foreground)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -485,7 +574,11 @@ impl ExifStudioApp {
             .resizable(false)
             .default_width(540.0)
             .show(ctx, |ui| {
-                ui.label(RichText::new("文件").size(10.5).color(p.coffee));
+                ui.label(
+                    RichText::new(i18n::tr("文件", "File"))
+                        .size(10.5)
+                        .color(p.coffee),
+                );
                 ui.add(
                     Label::new(
                         RichText::new(dialog.path.display().to_string())
@@ -496,33 +589,52 @@ impl ExifStudioApp {
                 )
                 .on_hover_text(dialog.path.display().to_string());
                 ui.add_space(6.0);
-                ui.label(RichText::new("输出子文件夹").size(11.0).color(p.muted));
+                ui.label(
+                    RichText::new(i18n::tr("输出子文件夹", "Output Subfolder"))
+                        .size(11.0)
+                        .color(p.muted),
+                );
                 ui.add(
                     TextEdit::singleline(&mut dialog.folder)
                         .hint_text("watermarked")
                         .desired_width(220.0),
                 );
                 ui.add_space(8.0);
-                ui.label(RichText::new("水印内容").size(11.0).color(p.muted));
+                ui.label(
+                    RichText::new(i18n::tr("水印内容", "Watermark Text"))
+                        .size(11.0)
+                        .color(p.muted),
+                );
                 ui.add(
                     TextEdit::singleline(&mut dialog.text)
-                        .hint_text("例如：© 2026 摄影作者 · 禁止转载")
+                        .hint_text(i18n::tr(
+                            "例如：© 2026 摄影作者 · 禁止转载",
+                            "e.g. © 2026 Photographer · All Rights Reserved",
+                        ))
                         .char_limit(4096)
                         .desired_width(f32::INFINITY),
                 );
                 ui.add_space(6.0);
-                ui.label(RichText::new("口令（可选）").size(11.0).color(p.muted));
+                ui.label(
+                    RichText::new(i18n::tr("口令（可选）", "Passphrase (optional)"))
+                        .size(11.0)
+                        .color(p.muted),
+                );
                 ui.add(
                     TextEdit::singleline(&mut dialog.passphrase)
                         .password(true)
-                        .hint_text("识别时必须输入相同口令")
+                        .hint_text(i18n::tr(
+                            "识别时必须输入相同口令",
+                            "Same passphrase required for extraction",
+                        ))
                         .desired_width(f32::INFINITY),
                 );
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(
+                    RichText::new(i18n::tr(
                         "写入会生成 8-bit PNG 副本（不修改原图），同时登记本地感知指纹用于截图/重压缩识别。",
-                    )
+                        "Writes an 8-bit PNG copy without altering the original, and registers a local visual fingerprint for recompressed matching.",
+                    ))
                     .size(10.5)
                     .color(p.coffee),
                 );
@@ -531,9 +643,13 @@ impl ExifStudioApp {
                     if ui
                         .add_enabled(
                             !busy && !dialog.text.trim().is_empty(),
-                            Button::new(RichText::new("写入水印副本").size(12.5).color(p.on_accent))
-                                .fill(p.ice)
-                                .stroke(Stroke::NONE),
+                            Button::new(
+                                RichText::new(i18n::tr("写入水印副本", "Embed Watermark"))
+                                    .size(12.5)
+                                    .color(p.on_accent),
+                            )
+                            .fill(p.ice)
+                            .stroke(Stroke::NONE),
                         )
                         .clicked()
                     {
@@ -542,8 +658,10 @@ impl ExifStudioApp {
                     if ui
                         .add_enabled(
                             !busy,
-                            Button::new(RichText::new("识别水印").size(12.5))
-                                .fill(p.surface_soft),
+                            Button::new(
+                                RichText::new(i18n::tr("识别水印", "Detect Watermark")).size(12.5),
+                            )
+                            .fill(p.surface_soft),
                         )
                         .clicked()
                     {
@@ -551,7 +669,11 @@ impl ExifStudioApp {
                     }
                     if busy {
                         ui.spinner();
-                        ui.label(RichText::new("处理中…").size(11.0).color(p.muted));
+                        ui.label(
+                            RichText::new(i18n::tr("处理中…", "Working…"))
+                                .size(11.0)
+                                .color(p.muted),
+                        );
                     }
                 });
                 if let Some((success, message)) = &dialog.message {
@@ -575,7 +697,7 @@ impl ExifStudioApp {
                             .sense(Sense::click())
                             .wrap(),
                         )
-                        .on_hover_text("点击打开输出文件夹");
+                        .on_hover_text(i18n::tr("点击打开输出文件夹", "Click to open output folder"));
                     if response.clicked()
                         && let Some(parent) = output.parent()
                     {

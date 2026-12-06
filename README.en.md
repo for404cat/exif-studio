@@ -18,7 +18,7 @@
 
 <br>
 
-[![Lumina EXIF browse view (Dark)](site/assets/browse.webp)](https://for404cat.github.io/lumina-exif/index.en.html)
+[![Lumina EXIF browse view (Dark)](site/assets/en/browse.webp)](https://for404cat.github.io/lumina-exif/index.en.html)
 
 ## Why Lumina EXIF?
 
@@ -38,11 +38,11 @@ Open any local folder or NAS/SMB share directly—no import catalog, no WebView,
 
 | Morning Dew Light Theme | Statistics Dashboard |
 | :---: | :---: |
-| ![Morning Dew light theme browse view](site/assets/browse-light.webp) | ![Statistics dashboard view](site/assets/stats.webp) |
+| ![Morning Dew light theme browse view](site/assets/en/browse-light.webp) | ![Statistics dashboard view](site/assets/en/stats.webp) |
 
 | Duplicate Detection & Quality Picks (v2 Vision Engine) |
 | :---: |
-| ![Duplicate detection and quality pick view](site/assets/duplicates.webp) |
+| ![Duplicate detection and quality pick view](site/assets/en/duplicates.webp) |
 
 ## Download
 
@@ -61,6 +61,7 @@ Every archive ships with a matching `.sha256` file; the combined list is in `SHA
 ### UI and browsing
 
 - Light ("Morning Dew") and Dark ("Night Dew") dual themes with restrained frosted-acrylic surfaces, dual-tone ambient canvas and 180 ms view transitions.
+- Built-in **English / Simplified Chinese** bilingual UI with live one-click switching in the top bar or Settings (no restart required, plus `--en` / `--zh` / `--lang` CLI flags).
 - Multiple folder tabs, each keeping its own filters, multi-selection set, statistics and unsaved edits.
 - Recursive scanning and a virtualized thumbnail grid with continuous zoom and `Ctrl` / `Shift` / `Ctrl+A` multi-selection.
 - Full-screen Lightbox (`Space` or clicking the preview): wheel zoom, double-click 2×, drag pan, arrow navigation, `S` to star, and closing via clicking blank margin, `Esc`, `Alt+←` or mouse Back side button.
@@ -123,6 +124,7 @@ cargo run --release -- "D:\\Photos"
 cargo run --release -- "D:\\Photos" --stats
 cargo run --release -- "D:\\Photos" --duplicates
 cargo run --release -- "D:\\Photos" --light   # override startup theme (--light / --dark)
+cargo run --release -- "D:\\Photos" --en      # override startup language (--en / --zh / --lang en)
 ```
 
 Build output:
@@ -223,6 +225,7 @@ src/
 ├── scan.rs            # streaming discovery + parallel metadata reads
 ├── details.rs         # background full-EXIF details
 ├── exif_io.rs         # EXIF read/write, grouping, embedded thumbnails
+├── i18n.rs            # bilingual English / Simplified Chinese localization
 ├── video.rs           # MP4/MOV container parser
 ├── video_poster.rs
 ├── vision.rs          # SHA-256, pHash, H+V dHash, YCbCr color grid and ROI sharpness
@@ -254,7 +257,7 @@ See [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md) for the scan pipeline, ca
 - Perceptual hashing (pHash + H+V dHash) and the YCbCr color grid detect near-duplicates such as bursts, copies, exposure shifts and small crops; it is not semantic search.
 - Video is read-only; Linux/macOS posters rely on system tools or external programs (Quick Look, ffmpeg).
 - The LSB watermark is not robust against strong lossy processing, and the passphrase is not encryption.
-- The UI is currently Chinese only; localization is not implemented yet.
+- The UI currently ships in English and Simplified Chinese; additional languages are planned.
 - The local API is a read-only snapshot refreshed at most once per second. It does not expose thumbnails or full EXIF groups.
 - Low GPU usage during duplicate detection is expected: SHA-256, pHash/dHash and ROI optical sharpness run on CPU threads.
 
